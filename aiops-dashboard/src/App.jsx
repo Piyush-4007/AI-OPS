@@ -499,7 +499,7 @@ function AIPage({ anomaly }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
         <MetricCard label="AI Status" value={isAnomaly ? 'Anomaly' : 'Normal'} sub="Isolation Forest" icon={StatusIcon} color={c} />
         <MetricCard label="Anomaly Score" value={`${anomaly.score}`} sub={`flagged above ${anomaly.threshold}`} icon={Bot} color={C.primary} delay={50} />
-        <MetricCard label="Algorithm" value="IsoForest" sub="trained on recorded normal data" icon={Database} color={C.info} delay={100} />
+        <MetricCard label="Algorithm" value="IsoForest" sub="early hint only: about 1 in 6 normal samples is flagged" icon={Database} color={C.info} delay={100} />
       </div>
       <div className="glass-card fade-up" style={{ padding: '20px 24px', borderLeft: `3px solid ${c}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><Bot size={14} color={c} /><span style={{ fontSize: 11, fontWeight: 700, color: c, textTransform: 'uppercase', letterSpacing: 1 }}>AI Recommendation</span></div>
