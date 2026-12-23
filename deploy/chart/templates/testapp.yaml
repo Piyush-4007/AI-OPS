@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: testapp
+  labels: {{- include "aiops.labels" (dict "name" "testapp" "root" .) | nindent 4 }}
+spec:
+  replicas: {{ .Values.testapp.replicas }}
+  selector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "testapp" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "aiops.labels" (dict "name" "testapp" "root" .) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "aiops.podSecurity" . | nindent 8 }}
+      containers:
+        - name: testapp
+          image: {{ include "aiops.image" .Values.images.testapp }}
+          securityContext:
+            {{- include "aiops.containerSecurity" . | nindent 12 }}
+            runAsUser: 10001
+          ports: [{ name: http, containerPort: 5001 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, timeoutSeconds: 3 }
+          # Lenient on purpose: a stressed app should be diagnosed, not silently restarted.
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 15, timeoutSeconds: 10, failureThreshold: 6 }
+          resources: {{- toYaml .Values.resources.testapp | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: { sizeLimit: 500Mi } }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: testapp
+spec:
+  selector: {{- include "aiops.labels" (dict "name" "testapp" "root" .) | nindent 4 }}
+  ports: [{ name: http, port: 5001, targetPort: http }]
+---
+# The test app can be stressed by anyone who reaches it, so only these two may.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: testapp
+spec:
+  podSelector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "testapp" "root" .) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: backend } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+      ports: [{ port: http }]

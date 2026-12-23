@@ -1,0 +1,32 @@
+environmentName: Kubernetes
+
+images:
+  dashboard: { repository: aiops-dashboard, tag: dev }
+  backend: { repository: aiops-backend, tag: dev }
+  testapp: { repository: aiops-testapp, tag: dev }
+  prometheus: { repository: prom/prometheus, tag: v3.5.0 }
+  nodeExporter: { repository: prom/node-exporter, tag: v1.9.1 }
+
+# Name of a Secret with ANTHROPIC_API_KEY and optional EMAIL_* keys. Create it outside Helm.
+# Without it everything runs except AI chat and emails.
+existingSecret: aiops-secrets
+
+chatDailyLimit: 50
+
+testapp:
+  replicas: 1
+
+prometheus:
+  retention: 2d
+  storage: 2Gi
+
+nodePorts:
+  dashboard: 30080
+
+resources:
+  dashboard: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+  backend: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
+  # The CPU limit matters here: the monitored percentages are relative to it.
+  testapp: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 1Gi } }
+  prometheus: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
+  nodeExporter: { requests: { cpu: 10m, memory: 24Mi }, limits: { memory: 64Mi } }
