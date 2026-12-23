@@ -57,12 +57,18 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /etc/prometheus }
             - { name: data, mountPath: /prometheus }
-      volumes: [{ name: config, configMap: { name: prometheus } }]
+      volumes:
+        - { name: config, configMap: { name: prometheus } }
+        {{- if not .Values.persistence }}
+        - { name: data, emptyDir: {} }
+        {{- end }}
+  {{- if .Values.persistence }}
   volumeClaimTemplates:
     - metadata: { name: data }
       spec:
         accessModes: [ReadWriteOnce]
         resources: { requests: { storage: {{ .Values.prometheus.storage }} } }
+  {{- end }}
 ---
 apiVersion: v1
 kind: Service

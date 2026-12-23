@@ -76,6 +76,20 @@ Fixes need Kubernetes. With Docker Compose, incidents and diagnoses work but not
 approved. To demo without using Claude credit, set `diagnosis.mode` to `replay` in
 `deploy/chart/values.yaml`.
 
+## Short demo on AWS
+
+This costs about $0.20 an hour while it exists. It needs Terraform and AWS credentials. The
+cluster deletes itself after three hours, and only your address can reach its API.
+
+```sh
+cd deploy/aws
+echo "my_ip = \"$(curl -s https://checkip.amazonaws.com)\"" > terraform.tfvars
+terraform init && terraform apply
+sh up.sh
+```
+
+Always finish with `terraform destroy`. The timer removes only the parts that cost money.
+
 ## Frontend development
 
 With Docker Compose running, this serves the frontend with live reload on

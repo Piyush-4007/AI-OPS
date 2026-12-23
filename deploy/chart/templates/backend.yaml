@@ -11,6 +11,7 @@ data:
   DIAGNOSIS_MODE: {{ .Values.diagnosis.mode }}
   WATCH_INCIDENTS: "true"
   DATABASE: /data/aiops.db
+{{- if .Values.persistence }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -19,6 +20,7 @@ metadata:
 spec:
   accessModes: [ReadWriteOnce]
   resources: { requests: { storage: 200Mi } }
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -63,7 +65,7 @@ spec:
             - { name: data, mountPath: /data }
       volumes:
         - { name: tmp, emptyDir: {} }
-        - { name: data, persistentVolumeClaim: { claimName: backend } }
+        - { name: data, {{ if .Values.persistence }}persistentVolumeClaim: { claimName: backend }{{ else }}emptyDir: {}{{ end }} }
 ---
 apiVersion: v1
 kind: Service

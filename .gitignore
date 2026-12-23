@@ -31,3 +31,10 @@ npm-debug.log*
 .idea
 .DS_Store
 Thumbs.db
+
+# ---- Terraform ----
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+deploy/aws/*.zip

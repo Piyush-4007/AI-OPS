@@ -1,4 +1,6 @@
 environmentName: Kubernetes
+# false keeps data only as long as its pod, for short-lived clusters without a disk driver.
+persistence: true
 
 images:
   dashboard: { repository: aiops-dashboard, tag: dev }
