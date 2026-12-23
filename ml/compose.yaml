@@ -1,0 +1,24 @@
+# One isolated copy of the test app and Prometheus per recording. Started by collect.sh.
+services:
+  testapp:
+    image: aiops-testapp:dev
+    cpus: 1
+    mem_limit: 1g
+  traffic:
+    image: aiops-testapp:dev
+    command: ["python", "traffic.py", "http://testapp:5001", "${SEED}"]
+    depends_on: [testapp]
+    restart: on-failure
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--query.lookback-delta=30s"]
+    mem_limit: 512m
+    volumes:
+      - ../deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../deploy/chart/files/rules.yaml:/etc/prometheus/rules.yaml:ro
+  collector:
+    image: aiops-testapp:dev
+    user: "0"
+    command: ["python", "/ml/collect.py", "/ml/data/${NAME}.csv", "${SEED}", "${MODE}"]
+    depends_on: [testapp, prometheus]
+    volumes: [".:/ml"]

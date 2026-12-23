@@ -23,12 +23,21 @@ if ((kind get clusters) -notcontains 'aiops') {
     Invoke-Step 'Create cluster' { kind create cluster --config "$PSScriptRoot\cluster.yaml" --wait 120s }
 }
 kubectl --context $context create namespace aiops --dry-run=client -o yaml | kubectl --context $context apply -f - | Out-Null
-if (Test-Path "$root\.env") {
-    # Secrets go straight from the ignored .env file to the cluster, never through Helm.
-    Invoke-Step 'Store secrets' {
-        kubectl --context $context -n aiops create secret generic aiops-secrets --from-env-file="$root\.env" --dry-run=client -o yaml |
-            kubectl --context $context apply -f - | Out-Null
+if (-not (Test-Path "$root\.env")) { Copy-Item "$root\.env.example" "$root\.env" }
+foreach ($key in 'ADMIN_PASSWORD', 'SESSION_SECRET') {
+    if (-not (Select-String -Path "$root\.env" -Pattern "^$key=.+" -Quiet)) {
+        $bytes = New-Object byte[] 18
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $value = [Convert]::ToBase64String($bytes).Replace('+', 'x').Replace('/', 'y')
+        $lines = @(Get-Content "$root\.env" | Where-Object { $_ -notmatch "^$key=" }) + "$key=$value"
+        [IO.File]::WriteAllLines("$root\.env", $lines)
+        Write-Host "Generated $key in .env"
     }
+}
+# Secrets go straight from the ignored .env file to the cluster, never through Helm.
+Invoke-Step 'Store secrets' {
+    kubectl --context $context -n aiops create secret generic aiops-secrets --from-env-file="$root\.env" --dry-run=client -o yaml |
+        kubectl --context $context apply -f - | Out-Null
 }
 if ($FromGit) {
     if (helm --kube-context $context list -n aiops -q) {
@@ -41,12 +50,16 @@ if ($FromGit) {
     # Not used here, and memory is tight on a laptop.
     kubectl --context $context -n argocd scale deploy argocd-dex-server argocd-notifications-controller argocd-applicationset-controller --replicas=0 | Out-Null
     kubectl --context $context -n argocd patch configmap argocd-cm --type merge -p '{\"data\":{\"timeout.reconciliation\":\"60s\",\"timeout.reconciliation.jitter\":\"0s\"}}' | Out-Null
-    kubectl --context $context -n argocd rollout restart statefulset argocd-application-controller deploy/argocd-repo-server | Out-Null
+    Invoke-Step 'Apply Argo CD settings' { kubectl --context $context -n argocd rollout restart statefulset/argocd-application-controller deploy/argocd-repo-server }
     Invoke-Step 'Wait for Argo CD' { kubectl --context $context -n argocd rollout status statefulset/argocd-application-controller --timeout=240s }
     Invoke-Step 'Wait for Argo CD' { kubectl --context $context -n argocd rollout status deploy/argocd-repo-server --timeout=240s }
     Invoke-Step 'Create application' { kubectl --context $context apply -f "$root\deploy\argocd\application.yaml" }
-    Invoke-Step 'Wait for the first sync' { kubectl --context $context -n argocd wait application/aiops --for=jsonpath='{.status.health.status}'=Healthy --timeout=300s }
+    Invoke-Step 'Wait for the first sync' { kubectl --context $context -n argocd wait application/aiops --for=jsonpath='{.status.sync.status}'=Synced --timeout=300s }
+    Invoke-Step 'Wait for healthy pods' { kubectl --context $context -n argocd wait application/aiops --for=jsonpath='{.status.health.status}'=Healthy --timeout=300s }
 } else {
+    if (kubectl --context $context get crd applications.argoproj.io --ignore-not-found -o name) {
+        Invoke-Step 'Hand over from Argo CD to Helm' { kubectl --context $context -n argocd delete application aiops --ignore-not-found --timeout=180s }
+    }
     Invoke-Step 'Build images' { docker compose --project-directory "$root" build --quiet }
 
     # A tag per image content, so pods are replaced exactly when their image changed.
@@ -59,4 +72,4 @@ if ($FromGit) {
     }
     Invoke-Step 'Install chart' { helm --kube-context $context upgrade --install aiops "$root\deploy\chart" -n aiops --wait --timeout 4m @sets }
 }
-Write-Host 'Ready: dashboard http://localhost:8080, Grafana http://localhost:3000'
+Write-Host 'Ready: dashboard http://localhost:8080, Grafana http://localhost:3000. The login password is ADMIN_PASSWORD in .env.'

@@ -35,7 +35,7 @@ spec:
   selector: {{- include "aiops.labels" (dict "name" "testapp" "root" .) | nindent 4 }}
   ports: [{ name: http, port: 5001, targetPort: http }]
 ---
-# The test app can be stressed by anyone who reaches it, so only these two may.
+# The test app can be stressed by anyone who reaches it, so only these may.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -48,4 +48,5 @@ spec:
     - from:
         - podSelector: { matchLabels: { app.kubernetes.io/name: backend } }
         - podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: traffic } }
       ports: [{ port: http }]

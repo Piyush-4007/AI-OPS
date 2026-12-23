@@ -1,5 +1,5 @@
 # Start everything with: docker compose up --build
-# Ports are bound to 127.0.0.1 because the action endpoints have no login yet.
+# Ports are bound to 127.0.0.1 because there is no HTTPS.
 name: aiops
 
 x-hardening: &hardening
@@ -22,6 +22,9 @@ services:
     image: aiops-backend:dev
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      WATCH_INCIDENTS: "true"
       CHAT_DAILY_LIMIT: ${CHAT_DAILY_LIMIT:-50}
       ENVIRONMENT_NAME: Docker Compose
       PROMETHEUS_URL: http://prometheus:9090
@@ -44,6 +47,14 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5001/healthz', timeout=3)"]
     cpus: 1
     mem_limit: 1g
+
+  traffic:
+    <<: *hardening
+    image: aiops-testapp:dev
+    command: ["python", "traffic.py", "http://testapp:5001"]
+    healthcheck: { disable: true }
+    depends_on: { testapp: { condition: service_healthy } }
+    mem_limit: 64m
 
   prometheus:
     <<: *hardening

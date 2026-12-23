@@ -1,11 +1,10 @@
 """Claude chat. The API key stays on the server and usage is capped per day."""
 import logging
-import threading
-from datetime import datetime, timezone
 
 import anthropic
 
 import config
+import store
 
 log = logging.getLogger("assistant")
 
@@ -17,10 +16,7 @@ SYSTEM = (
     "would check next when they are not enough to know the cause."
 )
 
-_client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, timeout=30.0, max_retries=1) if config.ANTHROPIC_API_KEY else None
-_lock = threading.Lock()
-_usage = {"day": None, "count": 0}
-
+client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, timeout=30.0, max_retries=1) if config.ANTHROPIC_API_KEY else None
 
 class AssistantError(Exception):
     def __init__(self, message, status):
@@ -28,26 +24,17 @@ class AssistantError(Exception):
         self.status = status
 
 
-def _reserve_call():
-    today = datetime.now(timezone.utc).date()
-    with _lock:
-        if _usage["day"] != today:
-            _usage.update(day=today, count=0)
-        if _usage["count"] >= config.CHAT_DAILY_LIMIT:
-            raise AssistantError("Daily AI limit reached. Try again tomorrow.", 429)
-        _usage["count"] += 1
-
-
 def chat(message, context):
     if not isinstance(message, str) or not message.strip():
         raise AssistantError("Message is required.", 400)
     if len(message) > MAX_MESSAGE_CHARS:
         raise AssistantError(f"Message is longer than {MAX_MESSAGE_CHARS} characters.", 400)
-    if _client is None:
+    if client is None:
         raise AssistantError("AI chat is not configured on this server.", 503)
-    _reserve_call()
+    if not store.reserve("chat", config.CHAT_DAILY_LIMIT):
+        raise AssistantError("Daily AI limit reached. Try again tomorrow.", 429)
     try:
-        response = _client.messages.create(
+        response = client.messages.create(
             model=config.CLAUDE_MODEL,
             max_tokens=2000,
             output_config={"effort": "low"},

@@ -1,0 +1,55 @@
+{
+  "HighCPU": {
+    "cause": "Runaway processes inside the app's pod are using nearly all of its CPU limit. Request volume is low, so genuine traffic is not the cause.",
+    "evidence": [
+      "CPU rose to its limit while requests per second and response time stayed normal.",
+      "The top processes are not the app's normal worker processes.",
+      "Memory stayed flat and the pod did not restart."
+    ],
+    "confidence": "high",
+    "fix": "restart_testapp",
+    "fix_reason": "Restarting removes the runaway processes. Another replica would not help, because the load is not real traffic."
+  },
+  "surge": {
+    "cause": "The pod is saturated by genuine traffic that exceeds what one replica can serve.",
+    "evidence": [
+      "CPU rose in step with requests per second.",
+      "Response time rose at the same time.",
+      "The busiest process is the app's own worker."
+    ],
+    "confidence": "medium",
+    "fix": "scale_testapp",
+    "fix_reason": "Another replica adds the missing capacity. A restart would add none."
+  },
+  "HighMemory": {
+    "cause": "Memory is leaked or held inside the app process rather than used by genuine load.",
+    "evidence": [
+      "Memory jumped from its steady level without a matching rise in traffic.",
+      "Memory stayed high when traffic fell.",
+      "There was no restart or out-of-memory event."
+    ],
+    "confidence": "medium",
+    "fix": "restart_testapp",
+    "fix_reason": "A restart releases the memory. Scaling would leave the affected pod broken."
+  },
+  "HighErrorRate": {
+    "cause": "The app's connection pool is exhausted and connections are not returned, so requests fail.",
+    "evidence": [
+      "Logs repeat that all connections in the pool are in use.",
+      "The failure rate climbed while CPU and memory stayed low.",
+      "Traffic is at its normal level."
+    ],
+    "confidence": "high",
+    "fix": "restart_testapp",
+    "fix_reason": "A restart releases the leaked connections. The failures are not caused by missing capacity."
+  },
+  "other": {
+    "cause": "There is no saved example for this kind of incident.",
+    "evidence": [
+      "Look at the metrics, logs and events directly."
+    ],
+    "confidence": "low",
+    "fix": "none",
+    "fix_reason": "No fix can be suggested without a live diagnosis."
+  }
+}

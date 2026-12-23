@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: aiops
   namespace: argocd
+  # Deleting the application also deletes what it deployed.
+  finalizers: [resources-finalizer.argocd.argoproj.io]
 spec:
   project: default
   source:
@@ -14,5 +16,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: aiops
+  # An approved "scale" fix changes this number, and Argo CD must not undo it.
+  ignoreDifferences:
+    - { group: apps, kind: Deployment, name: testapp, jsonPointers: [/spec/replicas] }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
+    syncOptions: [RespectIgnoreDifferences=true]

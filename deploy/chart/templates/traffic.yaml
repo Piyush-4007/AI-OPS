@@ -1,0 +1,23 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic
+  labels: {{- include "aiops.labels" (dict "name" "traffic" "root" .) | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "traffic" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "aiops.labels" (dict "name" "traffic" "root" .) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "aiops.podSecurity" . | nindent 8 }}
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: traffic
+          image: {{ include "aiops.image" .Values.images.testapp }}
+          command: [python, traffic.py, "http://testapp:5001"]
+          securityContext:
+            {{- include "aiops.containerSecurity" . | nindent 12 }}
+            runAsUser: 10001
+          resources: {{- toYaml .Values.resources.traffic | nindent 12 }}

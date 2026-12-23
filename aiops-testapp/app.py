@@ -1,6 +1,7 @@
 """Workload that AIOps monitors. It can be stressed on purpose and reports its own usage."""
 import math
 import os
+import random
 import signal
 import subprocess
 import sys
@@ -24,6 +25,7 @@ LATENCY = Histogram("testapp_request_seconds", "Request duration", ["path"],
 
 _lock = threading.Lock()
 _memory_hog = []
+_pool_exhausted = threading.Event()
 _stress = []
 _stats = {"requests": 0, "errors": 0, "cpu_jobs": 0, "times": [], "start": time.time()}
 
@@ -95,7 +97,23 @@ def metrics():
 
 @app.get("/")
 def home():
+    if _pool_exhausted.is_set() and random.random() < 0.6:
+        app.logger.error("GET / failed: connection pool exhausted, 20 of 20 connections in use, none returned")
+        return jsonify(error="Service unavailable"), 503
     return jsonify(status="running")
+
+
+@app.post("/fault/pool")
+def exhaust_pool():
+    """Requests keep failing until the process is replaced, like leaked database connections."""
+    _pool_exhausted.set()
+    return jsonify(status="pool exhausted")
+
+
+@app.post("/fault/clear")
+def clear_pool():
+    _pool_exhausted.clear()
+    return jsonify(status="ok")
 
 
 @app.get("/work")
@@ -114,8 +132,8 @@ def slow():
 
 @app.get("/error")
 def error():
-    app.logger.error("Simulated application error")
-    return jsonify(error="Simulated application error"), 500
+    app.logger.error("GET /error failed: invalid order id")
+    return jsonify(error="Invalid order id"), 500
 
 
 @app.post("/memory")
@@ -123,7 +141,6 @@ def allocate_memory():
     with _lock:
         if len(_memory_hog) + 100 <= MAX_MEMORY_MB:
             _memory_hog.extend("x" * 1024 * 1024 for _ in range(100))
-            app.logger.warning("Allocated 100MB, now holding %dMB", len(_memory_hog))
         return jsonify(total_kept_mb=len(_memory_hog))
 
 
@@ -146,12 +163,14 @@ def _stop_stress():
 @app.post("/stress")
 def start_stress():
     seconds = min(MAX_STRESS_SECONDS, max(1, request.args.get("seconds", 300, type=int)))
+    percent = min(200, max(1, request.args.get("percent", 200, type=int)))
     _stop_stress()
-    # Low priority, so health checks and metrics still answer while the CPU is saturated.
-    code = "import os,time\nos.nice(15)\nend=time.time()+%d\nwhile time.time()<end: pass" % seconds
+    # Two processes share the load, in slices of 0.1s. Low priority, so health checks and
+    # metrics still answer while the CPU is saturated.
+    code = ("import os,time\nos.nice(15)\nend=time.time()+%d\nbusy=%f\n"
+            "while time.time()<end:\n s=time.time()\n while time.time()-s<busy: pass\n time.sleep(0.1-busy)") % (seconds, percent / 2000)
     with _lock:
         _stress.extend(subprocess.Popen([sys.executable, "-c", code]) for _ in range(2))
-    app.logger.warning("CPU stress started for %ds", seconds)
     return jsonify(status="stress started", seconds=seconds)
 
 
@@ -185,7 +204,7 @@ def disk():
 @app.post("/restart")
 def restart():
     """Exit so that Docker or Kubernetes starts a fresh container."""
-    app.logger.warning("Restart requested")
+    app.logger.info("Shutting down")
     _stop_stress()
     threading.Timer(0.5, os.kill, (os.getppid(), signal.SIGTERM)).start()
     return jsonify(status="restarting")
@@ -193,18 +212,22 @@ def restart():
 
 @app.get("/processes")
 def processes():
-    procs = list(psutil.process_iter(["pid", "username", "memory_percent", "cmdline", "name"]))
+    procs = list(psutil.process_iter(["pid", "username", "memory_info", "cmdline", "name"]))
     for proc in procs:
         try:
             proc.cpu_percent()
         except psutil.Error:
             pass
     time.sleep(0.3)
+    try:
+        limit = container_usage()["memory_limit"]
+    except (OSError, KeyError, ValueError):
+        limit = psutil.virtual_memory().total
     rows = []
     for proc in procs:
         try:
             rows.append({"pid": proc.pid, "user": proc.info["username"], "cpu": round(proc.cpu_percent(), 1),
-                         "mem": round(proc.info["memory_percent"] or 0, 1),
+                         "mem": round(100 * proc.info["memory_info"].rss / limit, 1) if proc.info["memory_info"] else 0,
                          "name": " ".join(" ".join(proc.info["cmdline"] or [proc.info["name"]]).split())[:60]})
         except psutil.Error:
             continue

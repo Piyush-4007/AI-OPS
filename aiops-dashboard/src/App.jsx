@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useId } from 'react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { Cpu, MemoryStick, HardDrive, Activity, ArrowDownToLine, ArrowUpFromLine, Clock, Heart, Zap, Bell, Bot, Terminal, MessageSquare, ChevronRight, TrendingUp, TrendingDown, Minus, Shield, AlertTriangle, CheckCircle, XCircle, RefreshCw, Database, ChevronLeft, LayoutDashboard, Wifi, ArrowRight, Download, FileText } from 'lucide-react'
 import axios from 'axios'
+import IncidentsPage from './Incidents'
+import LoginBox from './LoginBox'
 
 // Same origin by default: nginx (or the Vite dev server) forwards /api to the backend.
 const API = import.meta.env.VITE_API_URL || ''
@@ -303,9 +305,9 @@ function ExportButton({ live, extended, anomaly, alerts }) {
       <div style="margin-top:8px"><span class="badge ${anomaly?.is_anomaly ? 'badge-crit' : 'badge-ok'}">${anomaly?.is_anomaly ? 'ANOMALY DETECTED' : 'Normal'}</span></div>
     </div>
     <div class="card">
-      <div class="card-label">Confidence</div>
-      <div class="card-value">${anomaly?.confidence ?? '--'}%</div>
-      <div class="card-sub">model certainty</div>
+      <div class="card-label">Anomaly score</div>
+      <div class="card-value">${anomaly?.score ?? '--'}</div>
+      <div class="card-sub">flagged above ${anomaly?.threshold ?? '--'}</div>
     </div>
     <div class="card">
       <div class="card-label">Algorithm</div>
@@ -496,8 +498,8 @@ function AIPage({ anomaly }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
         <MetricCard label="AI Status" value={isAnomaly ? 'Anomaly' : 'Normal'} sub="Isolation Forest" icon={StatusIcon} color={c} />
-        <MetricCard label="Confidence" value={`${anomaly.confidence}%`} sub="model certainty" icon={Bot} color={C.primary} trend={anomaly.confidence} delay={50} />
-        <MetricCard label="Algorithm" value="IsoForest" sub="scikit-learn v1.4" icon={Database} color={C.info} delay={100} />
+        <MetricCard label="Anomaly Score" value={`${anomaly.score}`} sub={`flagged above ${anomaly.threshold}`} icon={Bot} color={C.primary} delay={50} />
+        <MetricCard label="Algorithm" value="IsoForest" sub="trained on recorded normal data" icon={Database} color={C.info} delay={100} />
       </div>
       <div className="glass-card fade-up" style={{ padding: '20px 24px', borderLeft: `3px solid ${c}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><Bot size={14} color={c} /><span style={{ fontSize: 11, fontWeight: 700, color: c, textTransform: 'uppercase', letterSpacing: 1 }}>AI Recommendation</span></div>
@@ -510,9 +512,9 @@ function AIPage({ anomaly }) {
         </div>
       </div>
       <div className="glass-card fade-up" style={{ padding: '20px 24px' }}>
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Confidence Meter</div>
-        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 99, height: 8, overflow: 'hidden', marginBottom: 8 }}><div style={{ width: `${anomaly.confidence}%`, height: '100%', background: `linear-gradient(90deg, ${c}80, ${c})`, borderRadius: 99, transition: 'width 1.5s cubic-bezier(0.4,0,0.2,1)', boxShadow: `0 0 10px ${c}30` }} /></div>
-        <div style={{ fontSize: 12, color: C.textMuted }}><span style={{ fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: c }}>{anomaly.confidence}%</span> — {isAnomaly ? 'anomalous behavior detected' : 'system operating normally'}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Anomaly Score</div>
+        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 99, height: 8, overflow: 'hidden', marginBottom: 8 }}><div style={{ width: `${Math.min(100, anomaly.score * 100)}%`, height: '100%', background: `linear-gradient(90deg, ${c}80, ${c})`, borderRadius: 99, transition: 'width 1.5s cubic-bezier(0.4,0,0.2,1)', boxShadow: `0 0 10px ${c}30` }} /></div>
+        <div style={{ fontSize: 12, color: C.textMuted }}><span style={{ fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: c }}>{anomaly.score}</span> — {isAnomaly ? 'anomalous behavior detected' : 'system operating normally'}</div>
       </div>
     </div>
   )
@@ -522,12 +524,14 @@ function ActionsPage() {
   const [log, setLog] = useState([]), [loading, setLoading] = useState(null), logEndRef = useRef(null)
   const addLog = (msg, color = C.textMuted) => setLog(l => [...l, { msg, color, time: new Date().toLocaleTimeString() }])
   useEffect(() => { logEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [log])
-  const run = async (name, fn) => { setLoading(name); addLog(`▶ ${name}`, C.warning); try { await fn(); addLog(`✓ ${name} completed`, C.success) } catch (e) { addLog(`✗ ${name}: ${e.message}`, C.danger) } setLoading(null) }
+  const run = async (name, fn) => { setLoading(name); addLog(`▶ ${name}`, C.warning); try { await fn(); addLog(`✓ ${name} completed`, C.success) } catch (e) { addLog(`✗ ${name}: ${e.response?.data?.error || e.message}`, C.danger) } setLoading(null) }
   const actions = [
     { name: 'Trigger CPU Spike', desc: 'saturate the container CPU for 300s', color: C.danger, icon: Zap, fn: async () => { await axios.post(`${API}/api/action/stress`) } },
     { name: 'Trigger Memory Spike', desc: 'allocate 800MB — persists until freed', color: C.warning, icon: MemoryStick, fn: async () => { await axios.post(`${API}/api/action/memory-spike`) } },
     { name: 'Free Memory', desc: 'release all allocated memory', color: C.success, icon: CheckCircle, fn: async () => { await axios.post(`${API}/api/action/free-memory`) } },
-    { name: 'Trigger App Errors', desc: 'fire 20 HTTP 500 errors', color: C.danger, icon: XCircle, fn: async () => { await axios.post(`${API}/api/action/trigger-errors`) } },
+    { name: 'Trigger App Errors', desc: 'exhaust the connection pool: requests fail until restart', color: C.danger, icon: XCircle, fn: async () => { await axios.post(`${API}/api/action/trigger-errors`) } },
+    { name: 'Trigger Traffic Surge', desc: 'genuine requests above what one replica can serve', color: C.warning, icon: TrendingUp, fn: async () => { await axios.post(`${API}/api/action/traffic-surge`) } },
+    { name: 'Reset Replicas', desc: 'scale the app back to one replica', color: C.info, icon: Database, fn: async () => { await axios.post(`${API}/api/action/reset-replicas`) } },
     { name: 'Trigger Slow Response', desc: 'simulate 3s response time × 3', color: C.warning, icon: Clock, fn: async () => { await axios.post(`${API}/api/action/slow-response`) } },
     { name: 'Restart Flask App', desc: 'restart the monitored container', color: C.info, icon: RefreshCw, fn: async () => { await axios.post(`${API}/api/action/restart-app`) } },
     { name: 'Generate CPU Load', desc: 'calculate primes × 10 requests', color: C.primary, icon: Cpu, fn: async () => { await axios.post(`${API}/api/action/cpu-load`) } },
@@ -606,7 +610,7 @@ function AIChatPage() {
 const NAV_SECTIONS = [
   { label: 'Dashboard', items: [{ id: 'overview', icon: LayoutDashboard, label: 'Overview' }] },
   { label: 'Monitoring', items: [{ id: 'cpu', icon: Cpu, label: 'CPU' }, { id: 'memory', icon: MemoryStick, label: 'Memory' }, { id: 'network', icon: Wifi, label: 'Network' }, { id: 'disk', icon: HardDrive, label: 'Disk' }, { id: 'processes', icon: Terminal, label: 'Processes' }] },
-  { label: 'Intelligence', items: [{ id: 'alerts', icon: Bell, label: 'Alerts' }, { id: 'ai', icon: Bot, label: 'AI Anomaly' }, { id: 'chat', icon: MessageSquare, label: 'AI Chat' }] },
+  { label: 'Intelligence', items: [{ id: 'incidents', icon: Shield, label: 'Incidents' }, { id: 'alerts', icon: Bell, label: 'Alerts' }, { id: 'ai', icon: Bot, label: 'AI Anomaly' }, { id: 'chat', icon: MessageSquare, label: 'AI Chat' }] },
   { label: 'Operations', items: [{ id: 'actions', icon: Zap, label: 'Actions' }] }
 ]
 
@@ -615,7 +619,7 @@ export default function App() {
   const [processes, setProcesses] = useState([]), [alerts, setAlerts] = useState([]), [anomaly, setAnomaly] = useState(null)
   const [extended, setExtended] = useState(null)
   const [lastUpdate, setLastUpdate] = useState(''), [loading, setLoading] = useState(true), [collapsed, setCollapsed] = useState(false)
-  const [connected, setConnected] = useState(false)
+  const [connected, setConnected] = useState(false), [user, setUser] = useState(null)
   const fetch_ = async (url, set) => { try { const r = await axios.get(url); set(r.data); return true } catch { return false } }
   useEffect(() => {
     const go = async () => {
@@ -626,6 +630,7 @@ export default function App() {
       fetch_(`${API}/api/metrics/extended`, setExtended)
     }
     go()
+    fetch_(`${API}/api/session`, d => setUser(d.user))
     fetch_(`${API}/api/metrics/history`, setHistory)
     const t1 = setInterval(go, 15000), t2 = setInterval(() => fetch_(`${API}/api/metrics/history`, setHistory), 60000)
     return () => { clearInterval(t1); clearInterval(t2) }
@@ -640,6 +645,7 @@ export default function App() {
     disk: <DiskPage live={live} history={history} extended={extended} loading={loading} />,
     processes: <ProcessesPage processes={processes} />,
     alerts: <AlertsPage alerts={alerts} />,
+    incidents: <IncidentsPage api={API} user={user} C={C} />,
     ai: <AIPage anomaly={anomaly} />,
     actions: <ActionsPage />,
     chat: <AIChatPage />
@@ -687,6 +693,7 @@ export default function App() {
           <div style={{ padding: '14px 26px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${C.border}`, background: 'rgba(10,10,18,0.6)', backdropFilter: 'blur(12px)' }}>
             <div><h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>{NAV_SECTIONS.flatMap(s => s.items).find(n => n.id === page)?.label}</h1><div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>aiops-testapp · {live?.environment || 'connecting...'}</div></div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <LoginBox api={API} user={user} onChange={setUser} C={C} />
               <ExportButton live={live} extended={extended} anomaly={anomaly} alerts={alerts} />
               <div style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${C.border}`, borderRadius: 10, padding: '7px 14px', fontSize: 11, color: C.textMuted, display: 'flex', alignItems: 'center', gap: 5 }}><Clock size={12} color={C.textFaint} /> {lastUpdate || '...'}</div>
               <div style={{ background: connected ? C.successDim : C.dangerDim, border: `1px solid ${connected ? C.success : C.danger}25`, borderRadius: 10, padding: '7px 14px', fontSize: 11, color: connected ? C.success : C.danger, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>{connected && <LiveDot size={5} />} {connected ? 'Connected' : 'No data'}</div>

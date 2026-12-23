@@ -2,8 +2,5 @@ Flask==3.1.*
 gunicorn==27.*
 requests==2.*
 anthropic==2.25.*
-# The saved model must be loaded with the versions that trained it.
-scikit-learn==1.4.1.post1
-numpy==1.26.4
-scipy==1.11.4
-joblib==1.3.2
+# The saved model must be loaded with the version that trained it. After changing this, run ml/train.sh.
+scikit-learn==1.10.0

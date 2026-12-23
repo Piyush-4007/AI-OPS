@@ -10,6 +10,8 @@ groups:
         expr: 100 * sum(workload_memory_working_set_bytes) / sum(workload_memory_limit_bytes)
       - record: node:disk:percent
         expr: 100 * (1 - max(node_filesystem_avail_bytes{mountpoint="/"}) / max(node_filesystem_size_bytes{mountpoint="/"}))
+      - record: testapp:requests:rate
+        expr: sum(rate(testapp_requests_total[2m]))
       - record: testapp:errors:percent
         expr: 100 * (sum(rate(testapp_requests_total{status=~"5.."}[2m])) or vector(0)) / (sum(rate(testapp_requests_total[2m])) > 0)
       - record: testapp:latency:seconds

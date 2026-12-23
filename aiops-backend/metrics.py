@@ -71,6 +71,25 @@ def live():
     }
 
 
+def sample():
+    """The anomaly model's inputs, defined exactly as in ml/collect.py."""
+    return {"cpu": query(CPU), "memory": query(RAM), "errors": query("testapp:errors:percent", 0),
+            "latency": query("testapp:latency:seconds", 0), "requests": query("testapp:requests:rate", 0)}
+
+
+def recent():
+    """Ten minutes in 30s steps, oldest first, for a diagnosis. None marks missing data."""
+    end = int(time.time())
+    series = {}
+    for name, promql in {"cpu_percent": CPU, "memory_percent": RAM, "failed_requests_percent": "testapp:errors:percent",
+                         "average_response_seconds": "testapp:latency:seconds", "requests_per_second": "testapp:requests:rate",
+                         "pods_answering": 'count(up{job="testapp"} == 1)'}.items():
+        result = _get("query_range", {"query": promql, "start": end - 600, "end": end, "step": "30s"})
+        points = {t: float(v) for t, v in result[0]["values"]} if result else {}
+        series[name] = [round(points[t], 2) if math.isfinite(points.get(t, math.nan)) else None for t in range(end - 600, end + 1, 30)]
+    return series
+
+
 def history():
     return {"cpu": query_range(CPU), "ram": query_range(RAM), "network_in": query_range(NET_IN), "disk": query_range(DISK)}
 

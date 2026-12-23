@@ -11,12 +11,15 @@ purpose, so the whole detection pipeline can be demonstrated on one laptop.
 
 ## Features
 
-- **Live metrics** — CPU, memory, disk, network and load, read from Prometheus
-- **ML anomaly detection** — Isolation Forest trained on 10K normal + 200 anomalous samples
+- **Incidents** — related alerts become one incident, Claude explains the likely cause from
+  metrics, logs, processes and Kubernetes events, and suggests a fix from a fixed list
+- **Approved fixes** — nothing runs until the operator approves it; then the app is restarted
+  or scaled, recovery is checked, and every step lands in an audit log
 - **Alerting** — Prometheus rules and Alertmanager email, even with no dashboard open
-- **AI chat assistant** — natural-language queries about system state, via the Claude API (key stays on the server, daily limit)
-- **Stress-test controls** — actions that induce CPU load, memory spikes, errors and
-  slow responses, so the detection pipeline can be demonstrated end to end
+- **Anomaly detection** — Isolation Forest trained on recorded metrics
+- **AI chat** — questions about the live system, via the Claude API
+- **Fault injection** — runaway CPU, memory leak, exhausted connection pool, traffic surge
+- **GitOps** — CI tests, scans and publishes the images; Argo CD deploys them from Git
 - **Historical charts** — time-series views per metric
 
 ## Stack
@@ -25,9 +28,9 @@ purpose, so the whole detection pipeline can be demonstrated on one laptop.
 |---|---|
 | Frontend | React 19, Vite 8, Tailwind CSS, Recharts |
 | Backend | Python 3.12, Flask 3, gunicorn |
-| ML | scikit-learn (Isolation Forest), pandas, numpy, joblib |
+| ML | scikit-learn (Isolation Forest) |
 | Metrics | Prometheus, Node Exporter, container cgroup metrics |
-| Infra | Kubernetes (kind), Helm, Docker Compose |
+| Infra | Kubernetes (kind), Helm, Argo CD, GitHub Actions, Docker Compose |
 | Alerting | Prometheus rules, Alertmanager, Gmail SMTP |
 | Dashboards | Grafana, stored as code |
 
@@ -106,26 +109,57 @@ troubleshooting.
 | `GET /api/app-metrics` | Request and error counts of the test app |
 | `GET /api/alerts` | Active alerts |
 | `GET /api/anomaly` | Anomaly score from the ML model |
-| `POST /api/chat` | Ask the AI assistant |
-| `POST /api/action/<name>` | Stress-test and recovery actions |
+| `GET /api/incidents`, `GET /api/audit` | Incidents with diagnoses, and the audit log |
+| `POST /api/login`, `POST /api/logout` | Operator session |
+| `POST /api/incidents/<id>/approve` or `/reject` | Decide on a suggested fix (login) |
+| `POST /api/chat` | Ask the AI assistant (login) |
+| `POST /api/action/<name>` | Fault injection and recovery (login) |
 
 If Prometheus is down, metric endpoints return `503` instead of zeros.
 
-## Security note
+## Anomaly model results
 
-The action endpoints have **no login yet**, so every port is published on `127.0.0.1` only. Do not expose them to a network.
+An Isolation Forest was trained on 70 minutes of recorded normal behaviour, tuned on a separate
+recording, and scored once on two untouched recordings with 16 injected faults (CPU, memory,
+errors and slow responses, some deliberately mild):
 
-The Claude API key is read only by the backend and never reaches the browser or an image.
-All containers run as non-root users without Linux capabilities. Secrets live in `.env`,
-which Git ignores.
+| | Anomaly model | Alert rules |
+|---|---|---|
+| Faults noticed | 14 of 16 | 8 of 16 |
+| Precision (per 5s sample) | 82% | 100% |
+| Recall (per 5s sample) | 74% | 19% |
+| Normal samples wrongly flagged | 16% | 0% |
+
+The model notices milder faults and reacts sooner, but it is too noisy to act on: with that many
+false flags, some of the 14 may be luck. So it is shown as an early hint, and only the alert rules
+open incidents. All recordings come from one laptop. Data, script and full report are in `ml/`;
+`sh ml/train.sh` reproduces them.
+
+## Security
+
+- **Login:** anything that changes the system or costs money needs the operator password.
+  Without a configured password, those endpoints stay blocked. Viewing needs no login.
+- **Limited fixes:** Claude can only pick from a fixed list. The backend's Kubernetes account
+  can only touch the test app, and an admission policy limits that to a restart or one to three
+  replicas, so even a compromised backend cannot run its own image.
+- **Untrusted logs:** log text is treated as data in the prompt, and secrets and email addresses
+  are removed before anything is sent to Claude.
+- **Cost limits:** one diagnosis per incident, 20 a day, and 50 chat messages a day. Without
+  credit or a key, incidents show a clearly labelled saved example instead.
+- **Containers:** non-root, read-only, no Linux capabilities. CI blocks images with fixable high
+  or critical vulnerabilities.
+- **Secrets:** kept in `.env`, which Git ignores, and copied straight into a Kubernetes Secret.
+
+There is no HTTPS, so every port is published on `127.0.0.1` only. Do not expose them.
 
 ## Repository layout
 
 ```
-aiops-backend/     Flask API, ML model, training and evaluation scripts
+aiops-backend/     Flask API: metrics, incidents, diagnosis, fixes, login
 aiops-dashboard/   React + Vite frontend, served by nginx
 aiops-testapp/     The monitored workload
-deploy/            Helm chart, kind cluster, alert rules and their tests
+deploy/            Helm chart, kind cluster, Argo CD, alert rules and their tests
+ml/                Recorded metrics, training and evaluation of the anomaly model
 docs/              Startup guide, architecture diagram, project report
 screenshots/       Dashboard screenshots (version 1)
 ```

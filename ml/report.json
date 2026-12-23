@@ -1,0 +1,243 @@
+{
+ "chosen_on_validation": {
+  "trees": 300,
+  "max_samples": 1.0,
+  "threshold_quantile": 0.98
+ },
+ "training_samples": 840,
+ "validation": {
+  "precision": 0.792,
+  "recall": 0.742,
+  "f1": 0.766,
+  "false_alarm_rate": 0.1894,
+  "normal_samples": 132,
+  "fault_samples": 128,
+  "faults_detected": 8,
+  "faults": [
+   {
+    "fault": "cpu",
+    "level": 50.0,
+    "detected_after_s": 5
+   },
+   {
+    "fault": "memory",
+    "level": 200.0,
+    "detected_after_s": 75
+   },
+   {
+    "fault": "slow",
+    "level": 0.5,
+    "detected_after_s": 55
+   },
+   {
+    "fault": "errors",
+    "level": 1.0,
+    "detected_after_s": 5
+   },
+   {
+    "fault": "memory",
+    "level": 400.0,
+    "detected_after_s": 5
+   },
+   {
+    "fault": "errors",
+    "level": 0.5,
+    "detected_after_s": 0
+   },
+   {
+    "fault": "cpu",
+    "level": 200.0,
+    "detected_after_s": 0
+   },
+   {
+    "fault": "slow",
+    "level": 1.0,
+    "detected_after_s": 0
+   }
+  ]
+ },
+ "test": {
+  "model": {
+   "precision": 0.82,
+   "recall": 0.74,
+   "f1": 0.778,
+   "false_alarm_rate": 0.1597,
+   "normal_samples": 263,
+   "fault_samples": 258,
+   "faults_detected": 14,
+   "faults": [
+    {
+     "fault": "memory",
+     "level": 200.0,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "errors",
+     "level": 0.2,
+     "detected_after_s": 15
+    },
+    {
+     "fault": "memory",
+     "level": 800.0,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "cpu",
+     "level": 100.0,
+     "detected_after_s": 0
+    },
+    {
+     "fault": "slow",
+     "level": 0.2,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "cpu",
+     "level": 70.0,
+     "detected_after_s": 0
+    },
+    {
+     "fault": "errors",
+     "level": 1.0,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "slow",
+     "level": 0.5,
+     "detected_after_s": 0
+    },
+    {
+     "fault": "errors",
+     "level": 0.2,
+     "detected_after_s": 30
+    },
+    {
+     "fault": "slow",
+     "level": 0.2,
+     "detected_after_s": null
+    },
+    {
+     "fault": "memory",
+     "level": 200.0,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "cpu",
+     "level": 100.0,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "slow",
+     "level": 0.5,
+     "detected_after_s": null
+    },
+    {
+     "fault": "errors",
+     "level": 0.5,
+     "detected_after_s": 20
+    },
+    {
+     "fault": "memory",
+     "level": 800.0,
+     "detected_after_s": 10
+    },
+    {
+     "fault": "cpu",
+     "level": 50.0,
+     "detected_after_s": 0
+    }
+   ]
+  },
+  "threshold_alerts": {
+   "precision": 1.0,
+   "recall": 0.186,
+   "f1": 0.314,
+   "false_alarm_rate": 0.0,
+   "normal_samples": 263,
+   "fault_samples": 258,
+   "faults_detected": 8,
+   "faults": [
+    {
+     "fault": "memory",
+     "level": 200.0,
+     "detected_after_s": null
+    },
+    {
+     "fault": "errors",
+     "level": 0.2,
+     "detected_after_s": 55
+    },
+    {
+     "fault": "memory",
+     "level": 800.0,
+     "detected_after_s": 25
+    },
+    {
+     "fault": "cpu",
+     "level": 100.0,
+     "detected_after_s": 65
+    },
+    {
+     "fault": "slow",
+     "level": 0.2,
+     "detected_after_s": null
+    },
+    {
+     "fault": "cpu",
+     "level": 70.0,
+     "detected_after_s": null
+    },
+    {
+     "fault": "errors",
+     "level": 1.0,
+     "detected_after_s": 40
+    },
+    {
+     "fault": "slow",
+     "level": 0.5,
+     "detected_after_s": null
+    },
+    {
+     "fault": "errors",
+     "level": 0.2,
+     "detected_after_s": 75
+    },
+    {
+     "fault": "slow",
+     "level": 0.2,
+     "detected_after_s": null
+    },
+    {
+     "fault": "memory",
+     "level": 200.0,
+     "detected_after_s": null
+    },
+    {
+     "fault": "cpu",
+     "level": 100.0,
+     "detected_after_s": 70
+    },
+    {
+     "fault": "slow",
+     "level": 0.5,
+     "detected_after_s": null
+    },
+    {
+     "fault": "errors",
+     "level": 0.5,
+     "detected_after_s": 55
+    },
+    {
+     "fault": "memory",
+     "level": 800.0,
+     "detected_after_s": 25
+    },
+    {
+     "fault": "cpu",
+     "level": 50.0,
+     "detected_after_s": null
+    }
+   ]
+  }
+ }
+}

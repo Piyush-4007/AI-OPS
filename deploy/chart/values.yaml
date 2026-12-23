@@ -10,10 +10,15 @@ images:
   grafana: { repository: grafana/grafana, tag: 13.4.1 }
 
 # Name of a Secret with ANTHROPIC_API_KEY and optional EMAIL_* keys. Create it outside Helm.
-# Without it everything runs except AI chat and emails.
+# ADMIN_PASSWORD and SESSION_SECRET enable the login; without them all actions stay blocked.
 existingSecret: aiops-secrets
 
 chatDailyLimit: 50
+
+diagnosis:
+  dailyLimit: 20
+  # "live" asks Claude; "replay" uses saved answers and never calls it.
+  mode: live
 
 testapp:
   replicas: 1
@@ -31,6 +36,7 @@ resources:
   backend: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
   # The CPU limit matters here: the monitored percentages are relative to it.
   testapp: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 1Gi } }
+  traffic: { requests: { cpu: 10m, memory: 24Mi }, limits: { memory: 64Mi } }
   prometheus: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
   alertmanager: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   grafana: { requests: { cpu: 50m, memory: 160Mi }, limits: { memory: 512Mi } }

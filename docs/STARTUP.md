@@ -15,7 +15,11 @@ powershell -ExecutionPolicy Bypass -File deploy/kind/up.ps1
 ```
 
 This creates a local cluster, builds the images and installs the Helm chart. Run it again
-after any change.
+after any change. The first run writes a random login password to `.env` as `ADMIN_PASSWORD`.
+
+To let Argo CD deploy the pushed `v2` branch instead, add `-FromGit`. After a push, CI tests and
+publishes the images and records their tags in `deploy/chart/values-release.yaml`; Argo CD picks
+that up within about a minute. To roll back, revert that release commit and push.
 
 | Service | Address |
 |---|---|
@@ -44,9 +48,24 @@ docker compose down
 
 ## Demo
 
-Run **Full System Stress** on the Actions page, then watch CPU, Processes and Alerts. CPU
-uses a one-minute average, so it takes about a minute to peak. Finish with **Stop All
-Stress**. Stress also ends by itself after a few minutes.
+1. Log in at the top of the dashboard with `ADMIN_PASSWORD` from `.env`.
+2. On the Actions page, run one fault:
+
+| Fault | Expected fix |
+|---|---|
+| Trigger CPU Spike | Restart |
+| Trigger Memory Spike | Restart |
+| Trigger App Errors | Restart |
+| Trigger Traffic Surge | Add one replica |
+
+3. Open Incidents. The alert takes 30 to 70 seconds, and the diagnosis about 20 more.
+4. Read the cause and approve the fix. Recovery takes 40 seconds to 2.5 minutes, because error
+   rates are averaged over two minutes.
+5. Finish with **Stop All Stress** and **Reset Replicas**.
+
+Fixes need Kubernetes. With Docker Compose, incidents and diagnoses work but nothing can be
+approved. To demo without using Claude credit, set `diagnosis.mode` to `replay` in
+`deploy/chart/values.yaml`.
 
 ## Frontend development
 

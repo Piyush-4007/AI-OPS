@@ -7,6 +7,18 @@ data:
   PROMETHEUS_URL: http://prometheus:9090
   TESTAPP_URL: http://testapp:5001
   CHAT_DAILY_LIMIT: {{ .Values.chatDailyLimit | quote }}
+  DIAGNOSIS_DAILY_LIMIT: {{ .Values.diagnosis.dailyLimit | quote }}
+  DIAGNOSIS_MODE: {{ .Values.diagnosis.mode }}
+  WATCH_INCIDENTS: "true"
+  DATABASE: /data/aiops.db
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 200Mi } }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -23,10 +35,12 @@ spec:
     metadata:
       labels: {{- include "aiops.labels" (dict "name" "backend" "root" .) | nindent 8 }}
       annotations:
-        checksum/config: {{ list .Values.environmentName .Values.chatDailyLimit | toJson | sha256sum }}
+        checksum/config: {{ list .Values.environmentName .Values.chatDailyLimit .Values.diagnosis | toJson | sha256sum }}
     spec:
-      automountServiceAccountToken: false
-      securityContext: {{- include "aiops.podSecurity" . | nindent 8 }}
+      serviceAccountName: backend
+      securityContext:
+        {{- include "aiops.podSecurity" . | nindent 8 }}
+        fsGroup: 10001
       containers:
         - name: backend
           image: {{ include "aiops.image" .Values.images.backend }}
@@ -36,14 +50,20 @@ spec:
           envFrom:
             - configMapRef: { name: backend }
           env:
-            - name: ANTHROPIC_API_KEY
-              valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: ANTHROPIC_API_KEY, optional: true } }
+            {{- range list "ANTHROPIC_API_KEY" "ADMIN_PASSWORD" "SESSION_SECRET" }}
+            - name: {{ . }}
+              valueFrom: { secretKeyRef: { name: {{ $.Values.existingSecret }}, key: {{ . }}, optional: true } }
+            {{- end }}
           ports: [{ name: http, containerPort: 5000 }]
           readinessProbe: { httpGet: { path: /api/health, port: http }, timeoutSeconds: 3 }
           livenessProbe: { httpGet: { path: /api/health, port: http }, initialDelaySeconds: 30, timeoutSeconds: 5 }
           resources: {{- toYaml .Values.resources.backend | nindent 12 }}
-          volumeMounts: [{ name: tmp, mountPath: /tmp }]
-      volumes: [{ name: tmp, emptyDir: {} }]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: data, persistentVolumeClaim: { claimName: backend } }
 ---
 apiVersion: v1
 kind: Service
