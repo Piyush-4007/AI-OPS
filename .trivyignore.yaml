@@ -1,0 +1,6 @@
+# Accepted on purpose, for Node Exporter only.
+misconfigurations:
+  - id: KSV-0009
+    statement: Node Exporter needs the host network to report the node's traffic.
+  - id: KSV-0121
+    statement: Node Exporter needs the host filesystem, mounted read-only, to report disk use.

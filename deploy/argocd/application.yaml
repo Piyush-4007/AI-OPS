@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aiops
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Piyush-4007/AI-OPS.git
+    targetRevision: v2
+    path: deploy/chart
+    helm:
+      valueFiles: [values.yaml, values-release.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: aiops
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
