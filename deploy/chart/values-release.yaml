@@ -1,5 +1,5 @@
 # Written by CI after the images are tested and pushed. Argo CD deploys these tags.
 images:
-  dashboard: { repository: ghcr.io/piyush-4007/aiops-dashboard, tag: "none" }
-  backend: { repository: ghcr.io/piyush-4007/aiops-backend, tag: "none" }
-  testapp: { repository: ghcr.io/piyush-4007/aiops-testapp, tag: "none" }
+  dashboard: { repository: ghcr.io/piyush-4007/aiops-dashboard, tag: "c8df4c0801eb" }
+  backend: { repository: ghcr.io/piyush-4007/aiops-backend, tag: "f82bb3ed660b" }
+  testapp: { repository: ghcr.io/piyush-4007/aiops-testapp, tag: "71854eb446b4" }
