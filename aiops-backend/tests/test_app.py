@@ -175,7 +175,7 @@ def incident(client, monkeypatch):
 def quiet(world):
     world.alerts = []
     incidents.tick()
-    world.time += incidents.QUIET
+    world.time += incidents.QUIET_AFTER_FIX
     incidents.tick()
 
 
@@ -207,6 +207,24 @@ def test_fix_that_does_not_help_is_reported(client, incident, monkeypatch):
     monkeypatch.setattr(incidents, "FIX_TIMEOUT", -1)
     incidents.tick()
     assert store.get(1)["status"] == "failed"
+
+
+def test_failed_fix_leads_to_a_new_diagnosis_that_knows_about_it(client, incident, monkeypatch):
+    client.post("/api/incidents/1/approve")
+    monkeypatch.setattr(incidents, "FIX_TIMEOUT", -1)
+    for _ in range(3):
+        incidents.tick()
+    assert store.get(2)["status"] == "awaiting" and incident.diagnoses == 2 and incident.calls == ["restart"]
+    assert [(f["fix"], f["result"]) for f in store.recent_fixes()] == [("restart_testapp", "failed")]
+
+
+def test_a_dip_after_a_fix_is_not_called_recovery(client, incident):
+    client.post("/api/incidents/1/approve")
+    incident.alerts = []
+    incidents.tick()
+    incident.time += incidents.QUIET + 10
+    incidents.tick()
+    assert store.get(1)["status"] == "fixing"
 
 
 def test_a_short_gap_in_alerts_is_the_same_incident(client, incident):
