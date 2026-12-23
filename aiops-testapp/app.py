@@ -20,8 +20,11 @@ MAX_MEMORY_MB = int(os.environ.get("MAX_MEMORY_MB", "800"))
 MAX_STRESS_SECONDS = 600
 
 REQUESTS = Counter("testapp_requests_total", "HTTP requests", ["path", "status"])
+STARTED = Counter("testapp_requests_started_total", "HTTP requests received, finished or not", ["path"])
 LATENCY = Histogram("testapp_request_seconds", "Request duration", ["path"],
                     buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10))
+
+UNCOUNTED = ("/metrics", "/healthz", "/stats", "/processes")
 
 _lock = threading.Lock()
 _memory_hog = []
@@ -68,12 +71,14 @@ REGISTRY.register(ContainerCollector())
 @app.before_request
 def _start_timer():
     request.environ["started"] = time.time()
+    if request.url_rule and request.url_rule.rule not in UNCOUNTED:
+        STARTED.labels(request.url_rule.rule).inc()
 
 
 @app.after_request
 def _record(response):
     path = request.url_rule.rule if request.url_rule else "unknown"
-    if path in ("/metrics", "/healthz", "/stats", "/processes"):
+    if path in UNCOUNTED:
         return response
     elapsed = time.time() - request.environ["started"]
     REQUESTS.labels(path, response.status_code).inc()

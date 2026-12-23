@@ -240,7 +240,7 @@ def test_a_short_gap_in_alerts_is_the_same_incident(client, incident):
 
 @pytest.fixture
 def ask(claude, client, monkeypatch):
-    evidence = {"alerts": [CPU_ALERT], "metrics_last_10_minutes_every_30s": {"requests_per_second": [3.0]}}
+    evidence = {"alerts": [CPU_ALERT], "metrics_last_10_minutes_every_30s": {"requests_finished_per_second": [3.0]}}
     monkeypatch.setattr(diagnosis, "client", assistant.client)
     monkeypatch.setattr(diagnosis, "collect", lambda incident: evidence)
     return evidence
@@ -268,7 +268,7 @@ def test_daily_diagnosis_limit(ask, claude, monkeypatch):
 def test_replay_mode_never_calls_claude(ask, claude, monkeypatch):
     monkeypatch.setattr(config, "DIAGNOSIS_MODE", "replay")
     assert diagnosis.diagnose({"id": 1})["fix"] == "restart_testapp"
-    ask["metrics_last_10_minutes_every_30s"]["requests_per_second"] = [3.0, 15.0]
+    ask["metrics_last_10_minutes_every_30s"]["requests_finished_per_second"] = [3.0, 15.0]
     assert diagnosis.diagnose({"id": 1})["fix"] == "scale_testapp"
     assert not claude
 

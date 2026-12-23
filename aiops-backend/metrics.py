@@ -87,14 +87,15 @@ def recent():
 
     series = {}
     for name, promql in {"cpu_percent": CPU, "memory_percent": RAM, "failed_requests_percent": "testapp:errors:percent",
-                         "average_response_seconds": "testapp:latency:seconds", "requests_per_second": "sum(rate(testapp_requests_total[1m]))",
+                         "average_response_seconds": "testapp:latency:seconds", "requests_finished_per_second": "sum(rate(testapp_requests_total[1m]))",
                          "pods_answering": 'count(up{job="testapp"} == 1)'}.items():
         result = _get("query_range", {"query": promql, "start": end - 600, "end": end, "step": "30s"})
         series[name] = steps(result[0]["values"] if result else [])
-    # Endpoints differ a lot in cost, so the total alone cannot explain CPU use. Fault injection
+    # Endpoints differ a lot in cost, so the total alone cannot explain CPU use. These count arrivals,
+    # because an overloaded app finishes fewer requests, which looks like falling traffic. Fault injection
     # endpoints are left out, because they would give the answer away.
-    by_path = _get("query_range", {"query": 'sum by (path) (rate(testapp_requests_total{path!~"/(stress|memory|fault|disk|restart).*"}[1m]))', "start": end - 600, "end": end, "step": "30s"})
-    series["requests_per_second_by_path"] = {r["metric"]["path"]: steps(r["values"]) for r in by_path}
+    by_path = _get("query_range", {"query": 'sum by (path) (rate(testapp_requests_started_total{path!~"/(stress|memory|fault|disk|restart).*"}[1m]))', "start": end - 600, "end": end, "step": "30s"})
+    series["requests_arriving_per_second_by_path"] = {r["metric"]["path"]: steps(r["values"]) for r in by_path}
     return series
 
 
