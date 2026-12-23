@@ -5,7 +5,6 @@
 *.pem
 *.key
 email_config.py
-!email_config.example.py
 github-recovery-codes.txt
 
 # ---- Node ----

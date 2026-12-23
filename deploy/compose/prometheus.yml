@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: testapp
+    static_configs: [{ targets: ["testapp:5001"] }]
+  - job_name: node
+    static_configs: [{ targets: ["node-exporter:9100"] }]

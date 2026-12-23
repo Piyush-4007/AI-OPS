@@ -1,18 +1,21 @@
 # AIOps — AI-Assisted DevOps Monitoring
 
-A real-time infrastructure monitoring dashboard with machine-learning anomaly detection,
-automated email alerting, and an AI chat assistant. Metrics are collected from a live
-AWS EC2 instance, scored by an Isolation Forest model, and streamed to a React dashboard.
+A real-time monitoring dashboard with machine-learning anomaly detection, email alerting
+and an AI chat assistant. It watches a containerized workload that can be stressed on
+purpose, so the whole detection pipeline can be demonstrated on one laptop.
+
+> **v2 is in progress.** Version 1 ran on an AWS EC2 server; the screenshots, diagram and
+> report below are from it. Version 2 runs in containers and is moving to Kubernetes.
 
 ![Architecture](docs/architecture.png)
 
 ## Features
 
-- **Live metrics** — CPU, memory, disk, network and load, polled from a running EC2 host
+- **Live metrics** — CPU, memory, disk, network and load, read from Prometheus
 - **ML anomaly detection** — Isolation Forest trained on 10K normal + 200 anomalous samples
 - **Email alerting** — Gmail SMTP notifications fired on threshold breach
-- **AI chat assistant** — natural-language queries about system state, via the Claude API
-- **Stress-test controls** — 11 endpoints to induce CPU load, memory spikes, errors and
+- **AI chat assistant** — natural-language queries about system state, via the Claude API (key stays on the server, daily limit)
+- **Stress-test controls** — actions that induce CPU load, memory spikes, errors and
   slow responses, so the detection pipeline can be demonstrated end to end
 - **Historical charts** — time-series views per metric
 
@@ -21,10 +24,10 @@ AWS EC2 instance, scored by an Isolation Forest model, and streamed to a React d
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite 8, Tailwind CSS, Recharts |
-| Backend | Python 3.12, Flask 3, Flask-CORS |
+| Backend | Python 3.12, Flask 3, gunicorn |
 | ML | scikit-learn (Isolation Forest), pandas, numpy, joblib |
-| Metrics | Prometheus + Node Exporter, psutil |
-| Infra | AWS EC2 (Ubuntu 24.04), systemd |
+| Metrics | Prometheus, Node Exporter, container cgroup metrics |
+| Infra | Docker, Docker Compose |
 | Alerting | Gmail SMTP |
 
 ## Screenshots
@@ -72,44 +75,22 @@ with a five-minute per-metric cooldown.
 
 ## Architecture
 
-Node Exporter exposes host metrics to Prometheus on the EC2 instance. The Flask backend
-queries Prometheus via PromQL, serves the results over a REST API, and scores each sample
-against a pre-trained Isolation Forest model (`anomaly_model.pkl`). The React frontend polls
-that API and renders live charts. A separate monitored Flask app on port 5001 acts as the
-target workload for stress tests.
+The test app exports its own container CPU and memory usage, and Node Exporter exports host
+metrics. Prometheus collects both. The Flask backend queries Prometheus with PromQL, serves a
+REST API and scores each sample with an Isolation Forest model. nginx serves the React
+frontend and forwards `/api` to the backend.
 
-## Setup
+## Run it
 
-> For the full cold-start routine — starting the EC2 instance, updating the IP, verifying
-> the service and troubleshooting alerts — see **[docs/STARTUP.md](docs/STARTUP.md)**.
-
-### Backend (on the EC2 host)
+You need Docker. From this folder:
 
 ```bash
-cd ~/aiops-backend
-pip3 install -r requirements.txt
-cp email_config.example.py email_config.py   # then fill in your SMTP credentials
-sudo systemctl start aiops-backend
-curl http://localhost:5000/api/health        # expect {"status": "ok"}
+docker compose up --build
 ```
 
-Runs as a systemd unit (`aiops-backend.service`) on port 5000, restarting automatically on
-failure.
-
-### Frontend (local)
-
-```bash
-cd aiops-dashboard
-npm install
-cp .env.example .env      # then set the backend address and Anthropic API key
-npm run dev
-```
-
-Open http://localhost:5173.
-
-> **Backend address:** the API host is set by `VITE_API_URL` in `.env`. An EC2 instance gets
-> a **new public IP every time it stops and starts**, so this needs updating after each
-> restart. Assigning an Elastic IP would remove that step.
+Open http://localhost:8080. AI chat and alert emails are optional: copy `.env.example` to
+`.env` and fill it in first. See [docs/STARTUP.md](docs/STARTUP.md) for details, tests and
+troubleshooting.
 
 ## API
 
@@ -119,30 +100,31 @@ Open http://localhost:5173.
 | `GET /api/metrics/live` | Current metric snapshot |
 | `GET /api/metrics/history` | Time-series history |
 | `GET /api/metrics/extended` | Extended metric set |
-| `GET /api/processes` | Running process list |
+| `GET /api/processes` | Processes in the monitored container |
+| `GET /api/app-metrics` | Request and error counts of the test app |
 | `GET /api/alerts` | Active alerts |
 | `GET /api/anomaly` | Anomaly score from the ML model |
-| `GET /api/action/*` | Stress-test and maintenance actions (12 endpoints, no authentication) |
+| `POST /api/chat` | Ask the AI assistant |
+| `POST /api/action/<name>` | Stress-test and recovery actions |
+
+If Prometheus is down, metric endpoints return `503` instead of zeros.
 
 ## Security note
 
-The `/api/action/*` endpoints have **no authentication** and run real workloads on the host,
-so anyone who can reach port 5000 can trigger them. They also use `GET` for operations that
-change state. Restrict port 5000 to your own IP, and stop the instance when it is not in use.
+The action endpoints have **no login yet**, so Docker Compose publishes every port on
+`127.0.0.1` only. Do not expose them to a network.
 
-The AI chat feature currently reads its API key from a `VITE_`-prefixed environment
-variable. Vite inlines those into the client bundle at build time, which means the key is
-readable by anyone who loads the page. Before deploying this publicly, the Claude API call
-should be proxied through the Flask backend so the key stays server-side.
-
-Secrets are excluded from this repository via `.gitignore` — `.env`, `*.pem` and
-`email_config.py`. Templates are provided as `.env.example` and `email_config.example.py`.
+The Claude API key is read only by the backend and never reaches the browser or an image.
+All containers run as non-root users without Linux capabilities. Secrets live in `.env`,
+which Git ignores.
 
 ## Repository layout
 
 ```
 aiops-backend/     Flask API, ML model, training and evaluation scripts
-aiops-dashboard/   React + Vite frontend
+aiops-dashboard/   React + Vite frontend, served by nginx
+aiops-testapp/     The monitored workload
+deploy/            Prometheus configuration
 docs/              Startup guide, architecture diagram, project report
-screenshots/       Dashboard screenshots
+screenshots/       Dashboard screenshots (version 1)
 ```

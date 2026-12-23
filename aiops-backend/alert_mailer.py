@@ -1,13 +1,12 @@
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from email_config import EMAIL_SENDER, EMAIL_RECEIVER, EMAIL_PASSWORD
-import time
 import logging
+import smtplib
+import time
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
-# print() is block-buffered when stdout is not a TTY, so under systemd its output
-# never reaches journalctl and alert delivery becomes invisible. Log instead.
-logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s [%(name)s] %(message)s')
+import config
+from config import EMAIL_PASSWORD, EMAIL_RECEIVER, EMAIL_SENDER
+
 log = logging.getLogger('alert_mailer')
 
 # Per-metric cooldowns (seconds)
@@ -23,7 +22,8 @@ DEFAULT_COOLDOWN = 300
 last_alert_times = {}
 
 def send_alert_email(metric, value, severity, recommendation):
-    global last_alert_times
+    if not config.EMAIL_ENABLED:
+        return
     now = time.time()
     cooldown = COOLDOWNS.get(metric, DEFAULT_COOLDOWN)
     last = last_alert_times.get(metric, 0)
@@ -91,23 +91,23 @@ def send_alert_email(metric, value, severity, recommendation):
             <tr>
               <td width="33%" style="text-align:center;background:#0d0d1e;border:1px solid #1e1e3a;border-radius:10px;padding:14px;">
                 <div style="font-size:10px;color:#4a4a6a;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Server</div>
-                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">aiops-server</div>
+                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">aiops-testapp</div>
               </td>
               <td width="4%"></td>
               <td width="33%" style="text-align:center;background:#0d0d1e;border:1px solid #1e1e3a;border-radius:10px;padding:14px;">
-                <div style="font-size:10px;color:#4a4a6a;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Region</div>
-                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">us-east-1</div>
+                <div style="font-size:10px;color:#4a4a6a;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Environment</div>
+                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">{config.ENVIRONMENT}</div>
               </td>
               <td width="4%"></td>
               <td width="33%" style="text-align:center;background:#0d0d1e;border:1px solid #1e1e3a;border-radius:10px;padding:14px;">
-                <div style="font-size:10px;color:#4a4a6a;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Instance</div>
-                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">t2.micro</div>
+                <div style="font-size:10px;color:#4a4a6a;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Source</div>
+                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">Prometheus</div>
               </td>
             </tr>
           </table>
         </td></tr>
         <tr><td style="background:#0d0d1e;border-top:1px solid #1e1e3a;padding:16px 32px;text-align:center;">
-          <div style="font-size:11px;color:#4a4a6a;">AIOps Monitoring System · AWS EC2 · Prometheus + Isolation Forest + Claude AI</div>
+          <div style="font-size:11px;color:#4a4a6a;">AIOps Monitoring System · Prometheus + Isolation Forest + Claude AI</div>
           <div style="font-size:10px;color:#2a2a4a;margin-top:4px;">Automated alert · Per-metric cooldown: 5 minutes</div>
         </td></tr>
       </table>
@@ -117,7 +117,7 @@ def send_alert_email(metric, value, severity, recommendation):
 </html>"""
 
         msg.attach(MIMEText(html, 'html'))
-        server = smtplib.SMTP('smtp.gmail.com', 587)
+        server = smtplib.SMTP('smtp.gmail.com', 587, timeout=15)
         server.starttls()
         server.login(EMAIL_SENDER, EMAIL_PASSWORD)
         server.sendmail(EMAIL_SENDER, EMAIL_RECEIVER, msg.as_string())
