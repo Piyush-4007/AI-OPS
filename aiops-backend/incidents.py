@@ -2,8 +2,7 @@
 
 open -> awaiting (a fix needs approval) or monitoring (no fix suggested)
 awaiting -> fixing (approved) or monitoring (rejected)
-fixing -> recovered, or failed when alerts still fire after FIX_TIMEOUT. A failed incident is closed,
-          so a new one gets a fresh diagnosis that knows which fix did not help.
+fixing -> recovered, or failed when alerts are still firing after FIX_TIMEOUT
 Any other incident is closed as "resolved" once its alerts stop.
 """
 import logging
@@ -23,7 +22,6 @@ log = logging.getLogger("incidents")
 POLL = 5
 SETTLE = 15         # Wait for related alerts before diagnosing.
 QUIET = 30          # Alerts must stay silent this long before an incident is closed.
-QUIET_AFTER_FIX = 90  # Longer than an alert needs to fire again, so a brief dip is not called recovery.
 FIX_TIMEOUT = 360
 
 _quiet_since = None
@@ -53,12 +51,11 @@ def tick():
     else:
         if _quiet_since is None:
             _quiet_since = time.monotonic()
-        needed = QUIET_AFTER_FIX if incident["status"] == "fixing" else QUIET
-        if time.monotonic() - _quiet_since >= needed:
+        if time.monotonic() - _quiet_since >= QUIET:
             _quiet_since = None
             status = "recovered" if incident["status"] == "fixing" else "resolved"
             store.update(incident["id"], status=status, closed=store.now())
-            store.audit("system", status, f"No alerts for {needed} seconds", incident["id"])
+            store.audit("system", status, "No alerts for 30 seconds", incident["id"])
             return
 
     if incident["status"] == "open" and _age(incident["opened"]) >= SETTLE:
@@ -67,7 +64,7 @@ def tick():
         store.update(incident["id"], diagnosis=answer, status="awaiting" if waiting else "monitoring")
         store.audit(answer["source"], "diagnosed", f"{answer['cause']} Suggested fix: {answer['fix']}", incident["id"])
     elif incident["status"] == "fixing" and incident["fix_started"] and _age(incident["fix_started"]) > FIX_TIMEOUT:
-        store.update(incident["id"], status="failed", closed=store.now())
+        store.update(incident["id"], status="failed")
         store.audit("system", "not recovered", f"Alerts still firing {FIX_TIMEOUT}s after the fix", incident["id"])
 
 
@@ -88,7 +85,7 @@ def approve(incident_id, actor):
             detail = f"Replicas {before} -> {min(before + 1, cluster.MAX_REPLICAS)}"
     except requests.RequestException as exc:
         log.error("Fix failed: %s", exc)
-        store.update(incident_id, status="failed", closed=store.now())
+        store.update(incident_id, status="failed")
         store.audit("system", "fix failed", "Kubernetes refused or did not answer", incident_id)
         return "The fix could not be started."
     store.audit("system", "fix started", detail, incident_id)

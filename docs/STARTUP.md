@@ -19,15 +19,7 @@ after any change. The first run writes a random login password to `.env` as `ADM
 
 To let Argo CD deploy the pushed `v2` branch instead, add `-FromGit`. After a push, CI tests and
 publishes the images and records their tags in `deploy/chart/values-release.yaml`; Argo CD picks
-that up within about a minute. To roll back, revert the
-change and its release commit together, then push. Reverting only the release commit does not
-work, because CI would record the newer images again:
-
-```powershell
-git pull
-git revert --no-edit <release commit> <change commit>
-git push
-```
+that up within about a minute. To roll back, revert that release commit and push.
 
 | Service | Address |
 |---|---|
@@ -67,9 +59,8 @@ docker compose down
 | Trigger Traffic Surge | Add one replica |
 
 3. Open Incidents. The alert takes 30 to 70 seconds, and the diagnosis about 20 more.
-4. Read the cause and approve the fix. Recovery takes two to four minutes, because
-   the alerts must stay quiet for 90 seconds before a fix counts as successful. If alerts still fire
-   after six minutes, the fix is marked as failed and a new diagnosis is made.
+4. Read the cause and approve the fix. Recovery takes 40 seconds to 2.5 minutes, because error
+   rates are averaged over two minutes.
 5. Finish with **Stop All Stress** and **Reset Replicas**.
 
 Fixes need Kubernetes. With Docker Compose, incidents and diagnoses work but nothing can be
