@@ -4,4 +4,4 @@ persistence: false
 # compete with each other and adding one would not add capacity.
 resources:
   testapp: { limits: { cpu: 500m } }
-surgePerSecond: 2.5
+surgePerSecond: 3.5
