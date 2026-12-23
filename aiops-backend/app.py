@@ -174,7 +174,8 @@ def surge(seconds=480, per_second=config.SURGE_PER_SECOND):
     _surge.set()
     end = _surge_ends = time.monotonic() + seconds
 
-    def client():
+    def client(delay):
+        time.sleep(delay)  # Spread out, or all clients would send at the same instant and queue.
         while _surge.is_set() and time.monotonic() < end:
             started = time.monotonic()
             try:
@@ -182,8 +183,8 @@ def surge(seconds=480, per_second=config.SURGE_PER_SECOND):
             except requests.RequestException:
                 pass
             time.sleep(max(0, 20 / per_second - (time.monotonic() - started)))
-    for _ in range(20):
-        threading.Thread(target=client, daemon=True).start()
+    for i in range(20):
+        threading.Thread(target=client, args=(i / per_second,), daemon=True).start()
 
 
 ACTIONS = {
