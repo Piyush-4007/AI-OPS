@@ -19,7 +19,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false") == "true"
 
-# Slightly more than one replica can serve, which depends on the CPU: about 18 on a laptop, 6 on a t3.
+# Too much for one replica but fine for two, which depends on the CPU: about 18 on a laptop, 4 on a t3.
 SURGE_PER_SECOND = float(os.environ.get("SURGE_PER_SECOND", "18"))
 
 DATABASE = os.environ.get("DATABASE", "/tmp/aiops.db")

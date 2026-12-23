@@ -1,3 +1,4 @@
 environmentName: AWS EKS
 persistence: false
-surgePerSecond: 5
+# The t3 node is about three times slower than a laptop, and all replicas share its two CPUs.
+surgePerSecond: 4

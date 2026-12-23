@@ -25,7 +25,7 @@ diagnosis:
 testapp:
   replicas: 1
 
-# Requests per second of the demo traffic surge: slightly more than one replica can serve.
+# Requests per second of the demo traffic surge: too much for one replica, but fine for two.
 surgePerSecond: 18
 
 prometheus:
