@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      evaluation_interval: 15s
+    rule_files: [rules.yaml]
+    alerting:
+      alertmanagers: [{ static_configs: [{ targets: ["alertmanager:9093"] }] }]
+    scrape_configs:
+      {{- range $job := list "testapp" "node-exporter" }}
+      - job_name: {{ $job }}
+        kubernetes_sd_configs: [{ role: pod, namespaces: { own_namespace: true } }]
+        relabel_configs:
+          - { source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name], regex: {{ $job }}, action: keep }
+          - { source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep }
+          - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+      {{- end }}
+  rules.yaml: |
+{{ .Files.Get "files/rules.yaml" | indent 4 }}

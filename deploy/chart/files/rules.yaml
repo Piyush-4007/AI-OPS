@@ -1,0 +1,65 @@
+# The single source of truth for usage figures and alerts. The backend, Grafana and
+# Alertmanager all use these, in Docker Compose and in Kubernetes.
+groups:
+  - name: usage
+    interval: 5s
+    rules:
+      - record: workload:cpu:percent
+        expr: 100 * sum(rate(workload_cpu_usage_seconds_total[1m])) / sum(workload_cpu_limit_cores)
+      - record: workload:memory:percent
+        expr: 100 * sum(workload_memory_working_set_bytes) / sum(workload_memory_limit_bytes)
+      - record: node:disk:percent
+        expr: 100 * (1 - max(node_filesystem_avail_bytes{mountpoint="/"}) / max(node_filesystem_size_bytes{mountpoint="/"}))
+      - record: testapp:errors:percent
+        expr: 100 * (sum(rate(testapp_requests_total{status=~"5.."}[2m])) or vector(0)) / (sum(rate(testapp_requests_total[2m])) > 0)
+      - record: testapp:latency:seconds
+        expr: sum(rate(testapp_request_seconds_sum[2m])) / (sum(rate(testapp_request_seconds_count[2m])) > 0)
+
+  - name: alerts
+    interval: 5s
+    rules:
+      - alert: HighCPU
+        expr: workload:cpu:percent > 60
+        for: 30s
+        labels: { severity: warning, metric: CPU }
+        annotations: { summary: 'CPU is at {{ printf "%.1f" $value }}% of its limit' }
+      - alert: HighCPU
+        expr: workload:cpu:percent > 80
+        for: 30s
+        labels: { severity: critical, metric: CPU }
+        annotations: { summary: 'CPU is at {{ printf "%.1f" $value }}% of its limit' }
+      - alert: HighMemory
+        expr: workload:memory:percent > 75
+        for: 15s
+        labels: { severity: warning, metric: Memory }
+        annotations: { summary: 'Memory is at {{ printf "%.1f" $value }}% of its limit' }
+      - alert: HighMemory
+        expr: workload:memory:percent > 85
+        for: 15s
+        labels: { severity: critical, metric: Memory }
+        annotations: { summary: 'Memory is at {{ printf "%.1f" $value }}% of its limit' }
+      - alert: DiskFull
+        expr: node:disk:percent > 80
+        for: 1m
+        labels: { severity: warning, metric: Disk }
+        annotations: { summary: 'Disk is {{ printf "%.1f" $value }}% full' }
+      - alert: DiskFull
+        expr: node:disk:percent > 90
+        for: 1m
+        labels: { severity: critical, metric: Disk }
+        annotations: { summary: 'Disk is {{ printf "%.1f" $value }}% full' }
+      - alert: HighErrorRate
+        expr: testapp:errors:percent > 5
+        for: 15s
+        labels: { severity: critical, metric: Errors }
+        annotations: { summary: '{{ printf "%.1f" $value }}% of requests are failing' }
+      - alert: SlowResponses
+        expr: testapp:latency:seconds > 1
+        for: 15s
+        labels: { severity: warning, metric: Latency }
+        annotations: { summary: 'Requests take {{ printf "%.1f" $value }}s on average' }
+      - alert: AppDown
+        expr: absent(up{job="testapp"} == 1)
+        for: 30s
+        labels: { severity: critical, metric: Availability }
+        annotations: { summary: 'The monitored app is not responding' }

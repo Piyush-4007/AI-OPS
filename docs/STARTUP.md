@@ -1,28 +1,42 @@
 # Startup Guide
 
-Runs everything on one computer with Docker. The version 1 EC2 instructions are in the Git
-history of this file on the `main` branch.
+Runs everything on one computer. The version 1 EC2 instructions are in this file on the
+`main` branch.
 
-## Start
+First start Docker Desktop. To get AI chat and alert emails, copy `.env.example` to `.env`
+and fill it in.
 
-1. Start Docker Desktop.
-2. Optional: copy `.env.example` to `.env` and add the Claude key and Gmail settings.
-3. From the project folder:
+## Kubernetes (full version)
+
+Needs Docker, [kind](https://kind.sigs.k8s.io), kubectl and [Helm](https://helm.sh).
 
 ```powershell
-docker compose up --build -d --wait
+powershell -ExecutionPolicy Bypass -File deploy/kind/up.ps1
 ```
 
-Open <http://localhost:8080>. The first build takes several minutes, and the first metrics
-appear about 15 seconds after the start.
+This creates a local cluster, builds the images and installs the Helm chart. Run it again
+after any change.
 
 | Service | Address |
 |---|---|
 | Dashboard | <http://localhost:8080> |
-| Backend API | <http://localhost:5000/api/health> |
-| Prometheus | <http://localhost:9090> |
+| Grafana (read-only) | <http://localhost:3000> |
+| Prometheus | `kubectl -n aiops port-forward svc/prometheus 9090`, then <http://localhost:9090> |
+| Alertmanager | `kubectl -n aiops port-forward svc/alertmanager 9093`, then <http://localhost:9093> |
 
-## Stop
+Delete it with:
+
+```powershell
+kind delete cluster --name aiops
+```
+
+## Docker Compose (small version)
+
+No Grafana and no alert emails. It uses the same port 8080, so do not run both at once.
+
+```powershell
+docker compose up --build -d --wait
+```
 
 ```powershell
 docker compose down
@@ -36,7 +50,7 @@ Stress**. Stress also ends by itself after a few minutes.
 
 ## Frontend development
 
-With the stack running, this serves the frontend with live reload on
+With Docker Compose running, this serves the frontend with live reload on
 <http://localhost:5173>:
 
 ```powershell
@@ -55,12 +69,19 @@ docker run --rm -u 0 -v "${PWD}/aiops-backend:/src:ro" -w /src aiops-backend:dev
 
 Use `aiops-testapp` in both places for the test app.
 
+Alert rules:
+
+```powershell
+docker run --rm -v "${PWD}/deploy:/d:ro" -w /d/tests --entrypoint promtool prom/prometheus:v3.5.0 test rules rules_test.yaml
+```
+
 ## Troubleshooting
 
 - **"No data" badge:** Prometheus or the test app is still starting or has stopped. Check
-  `docker compose ps`.
-- **"AI chat is not configured":** `ANTHROPIC_API_KEY` is missing from `.env`. Run
-  `docker compose up -d` again after changing it.
-- **No alert email:** emails are off unless all three `EMAIL_*` values are set. They are sent
-  only for critical alerts, at most once per metric every five minutes, and only while a
-  dashboard is open. Check `docker compose logs backend`.
+  `kubectl -n aiops get pods` or `docker compose ps`.
+- **"AI chat is not configured":** `ANTHROPIC_API_KEY` is missing from `.env`. Add it, start
+  again, and in Kubernetes also run `kubectl -n aiops rollout restart deploy/backend`.
+- **No alert email:** only critical alerts are emailed, whether or not a dashboard is open.
+  All three `EMAIL_*` values must be set. After changing them, run
+  `kubectl -n aiops rollout restart deploy/alertmanager`, then check
+  `kubectl -n aiops logs deploy/alertmanager --all-containers`.

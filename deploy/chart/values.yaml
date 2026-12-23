@@ -6,6 +6,8 @@ images:
   testapp: { repository: aiops-testapp, tag: dev }
   prometheus: { repository: prom/prometheus, tag: v3.5.0 }
   nodeExporter: { repository: prom/node-exporter, tag: v1.9.1 }
+  alertmanager: { repository: prom/alertmanager, tag: v0.35.1 }
+  grafana: { repository: grafana/grafana, tag: 13.4.1 }
 
 # Name of a Secret with ANTHROPIC_API_KEY and optional EMAIL_* keys. Create it outside Helm.
 # Without it everything runs except AI chat and emails.
@@ -22,6 +24,7 @@ prometheus:
 
 nodePorts:
   dashboard: 30080
+  grafana: 30300
 
 resources:
   dashboard: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
@@ -29,4 +32,6 @@ resources:
   # The CPU limit matters here: the monitored percentages are relative to it.
   testapp: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 1Gi } }
   prometheus: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
+  alertmanager: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+  grafana: { requests: { cpu: 50m, memory: 160Mi }, limits: { memory: 512Mi } }
   nodeExporter: { requests: { cpu: 10m, memory: 24Mi }, limits: { memory: 64Mi } }

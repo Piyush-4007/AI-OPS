@@ -18,25 +18,6 @@ metadata:
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: prometheus }
 subjects: [{ kind: ServiceAccount, name: prometheus, namespace: {{ .Release.Namespace }} }]
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: prometheus
-data:
-  prometheus.yml: |
-    global:
-      scrape_interval: 5s
-      evaluation_interval: 15s
-    scrape_configs:
-      {{- range $job := list "testapp" "node-exporter" }}
-      - job_name: {{ $job }}
-        kubernetes_sd_configs: [{ role: pod, namespaces: { own_namespace: true } }]
-        relabel_configs:
-          - { source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name], regex: {{ $job }}, action: keep }
-          - { source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep }
-          - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
-      {{- end }}
----
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -51,7 +32,7 @@ spec:
     metadata:
       labels: {{- include "aiops.labels" (dict "name" "prometheus" "root" .) | nindent 8 }}
       annotations:
-        checksum/config: {{ .Values.prometheus | toJson | sha256sum }}
+        checksum/config: {{ include (print $.Template.BasePath "/prometheus-config.yaml") . | sha256sum }}
     spec:
       serviceAccountName: prometheus
       securityContext:
@@ -65,6 +46,9 @@ spec:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
             - --storage.tsdb.retention.time={{ .Values.prometheus.retention }}
+            # Forget removed pods quickly. With the default of 5m, a restart of Prometheus during a
+            # rollout counts the old pod too and halves the usage percentages.
+            - --query.lookback-delta=30s
           securityContext: {{- include "aiops.containerSecurity" . | nindent 12 }}
           ports: [{ name: http, containerPort: 9090 }]
           readinessProbe: { httpGet: { path: /-/ready, port: http } }

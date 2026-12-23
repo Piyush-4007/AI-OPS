@@ -11,7 +11,6 @@ from flask import Flask, jsonify, request
 import assistant
 import config
 import metrics
-from alert_mailer import send_alert_email
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
 log = logging.getLogger("app")
@@ -80,33 +79,10 @@ def app_metrics():
     return jsonify(testapp("GET", "/stats").json())
 
 
-# metric: (name, unit advice, warning above, critical above)
-THRESHOLDS = {
-    "cpu_percent": ("CPU", "check for runaway processes", 60, 80),
-    "ram_percent": ("RAM", "check for a memory leak", 75, 85),
-    "disk_percent": ("Disk", "clean up space", 80, 90),
-}
-
-
-def evaluate_alerts(live):
-    alerts = []
-    for key, (name, advice, warning, critical) in THRESHOLDS.items():
-        value = live[key]
-        if value > warning:
-            severity = "critical" if value > critical else "warning"
-            alerts.append({"severity": severity, "metric": name, "value": value, "timestamp": now(),
-                           "message": f"{name} {severity} at {value}%: {advice}"})
-    return alerts
-
-
 @app.get("/api/alerts")
 def get_alerts():
-    alerts = evaluate_alerts(metrics.live())
-    for alert in alerts:
-        if alert["severity"] == "critical":
-            send_alert_email(alert["metric"], alert["value"], "critical", alert["message"])
-    return jsonify(alerts or [{"severity": "info", "metric": "System", "value": 0, "timestamp": now(),
-                               "message": "All systems normal, no issues detected"}])
+    return jsonify(metrics.alerts() or [{"severity": "info", "metric": "System", "timestamp": now(),
+                                         "message": "All systems normal, no issues detected"}])
 
 
 def detect(live):
@@ -141,8 +117,9 @@ def chat():
     message = body.get("message") if isinstance(body, dict) else None
     context = {"environment": config.ENVIRONMENT}
     try:
+        context["alerts"] = [a["message"] for a in metrics.alerts()]
         live = metrics.live()
-        context.update(live, alerts=[a["message"] for a in evaluate_alerts(live)])
+        context.update(live)
         if model is not None:
             context["anomaly_detected"] = detect(live)["is_anomaly"]
     except metrics.MetricsUnavailable as exc:

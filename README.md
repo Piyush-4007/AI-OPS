@@ -13,7 +13,7 @@ purpose, so the whole detection pipeline can be demonstrated on one laptop.
 
 - **Live metrics** — CPU, memory, disk, network and load, read from Prometheus
 - **ML anomaly detection** — Isolation Forest trained on 10K normal + 200 anomalous samples
-- **Email alerting** — Gmail SMTP notifications fired on threshold breach
+- **Alerting** — Prometheus rules and Alertmanager email, even with no dashboard open
 - **AI chat assistant** — natural-language queries about system state, via the Claude API (key stays on the server, daily limit)
 - **Stress-test controls** — actions that induce CPU load, memory spikes, errors and
   slow responses, so the detection pipeline can be demonstrated end to end
@@ -27,8 +27,9 @@ purpose, so the whole detection pipeline can be demonstrated on one laptop.
 | Backend | Python 3.12, Flask 3, gunicorn |
 | ML | scikit-learn (Isolation Forest), pandas, numpy, joblib |
 | Metrics | Prometheus, Node Exporter, container cgroup metrics |
-| Infra | Docker, Docker Compose |
-| Alerting | Gmail SMTP |
+| Infra | Kubernetes (kind), Helm, Docker Compose |
+| Alerting | Prometheus rules, Alertmanager, Gmail SMTP |
+| Dashboards | Grafana, stored as code |
 
 ## Screenshots
 
@@ -88,7 +89,8 @@ You need Docker. From this folder:
 docker compose up --build
 ```
 
-Open http://localhost:8080. AI chat and alert emails are optional: copy `.env.example` to
+Open http://localhost:8080. To run it on a local Kubernetes cluster with Grafana and alert
+emails, use `deploy/kind/up.ps1` instead. AI chat and alert emails are optional: copy `.env.example` to
 `.env` and fill it in first. See [docs/STARTUP.md](docs/STARTUP.md) for details, tests and
 troubleshooting.
 
@@ -111,8 +113,7 @@ If Prometheus is down, metric endpoints return `503` instead of zeros.
 
 ## Security note
 
-The action endpoints have **no login yet**, so Docker Compose publishes every port on
-`127.0.0.1` only. Do not expose them to a network.
+The action endpoints have **no login yet**, so every port is published on `127.0.0.1` only. Do not expose them to a network.
 
 The Claude API key is read only by the backend and never reaches the browser or an image.
 All containers run as non-root users without Linux capabilities. Secrets live in `.env`,
@@ -124,7 +125,7 @@ which Git ignores.
 aiops-backend/     Flask API, ML model, training and evaluation scripts
 aiops-dashboard/   React + Vite frontend, served by nginx
 aiops-testapp/     The monitored workload
-deploy/            Prometheus configuration
+deploy/            Helm chart, kind cluster, alert rules and their tests
 docs/              Startup guide, architecture diagram, project report
 screenshots/       Dashboard screenshots (version 1)
 ```

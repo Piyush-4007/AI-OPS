@@ -483,7 +483,6 @@ function AlertsPage({ alerts }) {
             <span style={{ fontSize: 10, color: C.textMuted, fontFamily: 'JetBrains Mono, monospace' }}>{new Date(a.timestamp).toLocaleTimeString()}</span>
           </div>
           <div style={{ fontSize: 13, color: C.textDim, lineHeight: 1.6 }}>{a.message}</div>
-          {a.value > 0 && <div style={{ fontSize: 10, color: C.textMuted, marginTop: 6, fontFamily: 'JetBrains Mono, monospace', background: 'rgba(255,255,255,0.04)', display: 'inline-block', padding: '2px 8px', borderRadius: 99 }}>current: {a.value}%</div>}
         </div>
       )})}
     </div>

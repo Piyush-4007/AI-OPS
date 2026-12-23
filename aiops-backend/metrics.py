@@ -8,9 +8,10 @@ import config
 
 NET = f'device=~"{config.NETWORK_DEVICES}"'
 
-CPU = "100 * sum(rate(workload_cpu_usage_seconds_total[1m])) / sum(workload_cpu_limit_cores)"
-RAM = "100 * sum(workload_memory_working_set_bytes) / sum(workload_memory_limit_bytes)"
-DISK = '100 * (1 - max(node_filesystem_avail_bytes{mountpoint="/"}) / max(node_filesystem_size_bytes{mountpoint="/"}))'
+# Recorded by deploy/chart/files/rules.yaml, so alerts and the dashboard use the same figures.
+CPU = "workload:cpu:percent"
+RAM = "workload:memory:percent"
+DISK = "node:disk:percent"
 NET_IN = f"sum(rate(node_network_receive_bytes_total{{{NET}}}[1m]))"
 NET_OUT = f"sum(rate(node_network_transmit_bytes_total{{{NET}}}[1m]))"
 LOAD = "max(node_load1)"
@@ -21,11 +22,11 @@ class MetricsUnavailable(Exception):
     """Prometheus is unreachable or has no data yet. Never report this as zero usage."""
 
 
-def _get(path, params):
+def _get(path, params, key="result"):
     try:
         response = requests.get(f"{config.PROMETHEUS_URL}/api/v1/{path}", params=params, timeout=5)
         response.raise_for_status()
-        return response.json()["data"]["result"]
+        return response.json()["data"][key]
     except (requests.RequestException, KeyError, ValueError) as exc:
         raise MetricsUnavailable("Prometheus is unreachable") from exc
 
@@ -45,6 +46,17 @@ def query_range(promql):
     result = _get("query_range", {"query": promql, "start": end - 3600, "end": end, "step": "60s"})
     points = ((t, float(v)) for t, v in result[0]["values"]) if result else ()
     return [{"time": t, "value": round(v, 2)} for t, v in points if math.isfinite(v)]
+
+
+def alerts():
+    """Firing alerts, most severe first. A critical alert hides its own warning."""
+    found = {}
+    for alert in _get("alerts", {}, "alerts"):
+        labels = alert["labels"]
+        if alert["state"] == "firing" and (labels["alertname"] not in found or labels["severity"] == "critical"):
+            found[labels["alertname"]] = {"name": labels["alertname"], "severity": labels["severity"], "metric": labels["metric"],
+                                          "message": alert["annotations"]["summary"], "timestamp": alert["activeAt"]}
+    return sorted(found.values(), key=lambda a: (a["severity"] != "critical", a["name"]))
 
 
 def live():

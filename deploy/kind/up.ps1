@@ -38,4 +38,4 @@ if (Test-Path "$root\.env") {
     }
 }
 Invoke-Step 'Install chart' { helm --kube-context $context upgrade --install aiops "$root\deploy\chart" -n aiops --wait --timeout 4m @sets }
-Write-Host 'Ready: http://localhost:8080'
+Write-Host 'Ready: dashboard http://localhost:8080, Grafana http://localhost:3000'

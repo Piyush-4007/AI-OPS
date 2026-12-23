@@ -20,8 +20,9 @@ services:
     <<: *hardening
     build: ./aiops-backend
     image: aiops-backend:dev
-    env_file: [{ path: .env, required: false }]
     environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CHAT_DAILY_LIMIT: ${CHAT_DAILY_LIMIT:-50}
       ENVIRONMENT_NAME: Docker Compose
       PROMETHEUS_URL: http://prometheus:9090
       TESTAPP_URL: http://testapp:5001
@@ -47,8 +48,10 @@ services:
   prometheus:
     <<: *hardening
     image: prom/prometheus:v3.5.0
-    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=1d"]
-    volumes: ["./deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=1d", "--query.lookback-delta=30s"]
+    volumes:
+      - ./deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/chart/files/rules.yaml:/etc/prometheus/rules.yaml:ro
     ports: ["127.0.0.1:9090:9090"]
     mem_limit: 512m
 

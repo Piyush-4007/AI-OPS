@@ -24,6 +24,7 @@ def client():
 def live(monkeypatch):
     values = dict(NORMAL)
     monkeypatch.setattr(metrics, "live", lambda: dict(values))
+    monkeypatch.setattr(metrics, "alerts", lambda: [])
     return values
 
 
@@ -35,13 +36,17 @@ def test_prometheus_failure_is_not_reported_as_zero(client, monkeypatch):
         assert client.get(path).status_code == 503
 
 
-@pytest.mark.parametrize("cpu,severity", [(5, "info"), (70, "warning"), (95, "critical")])
-def test_alert_severity(client, live, monkeypatch, cpu, severity):
-    sent = []
-    monkeypatch.setattr(backend, "send_alert_email", lambda *a: sent.append(a))
-    live["cpu_percent"] = cpu
-    assert [a["severity"] for a in client.get("/api/alerts").json] == [severity]
-    assert len(sent) == (severity == "critical")
+def firing(name, severity, state="firing"):
+    return {"state": state, "activeAt": "2026-01-01T00:00:00Z", "annotations": {"summary": name},
+            "labels": {"alertname": name, "severity": severity, "metric": "CPU"}}
+
+
+def test_alerts_come_from_prometheus(client, monkeypatch):
+    data = [firing("HighCPU", "warning"), firing("HighCPU", "critical"), firing("AppDown", "critical", "pending"), firing("Slow", "warning")]
+    monkeypatch.setattr(metrics, "_get", lambda path, params, key: data)
+    assert [(a["name"], a["severity"]) for a in client.get("/api/alerts").json] == [("HighCPU", "critical"), ("Slow", "warning")]
+    data.clear()
+    assert [a["severity"] for a in client.get("/api/alerts").json] == ["info"]
 
 
 def test_actions_need_post_and_a_known_name(client):

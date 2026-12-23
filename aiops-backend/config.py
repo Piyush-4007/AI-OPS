@@ -10,8 +10,3 @@ NETWORK_DEVICES = os.environ.get("NETWORK_DEVICES", "eth.*|en.*")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")
 CHAT_DAILY_LIMIT = int(os.environ.get("CHAT_DAILY_LIMIT", "50"))
-
-EMAIL_SENDER = os.environ.get("EMAIL_SENDER", "")
-EMAIL_RECEIVER = os.environ.get("EMAIL_RECEIVER", "")
-EMAIL_PASSWORD = os.environ.get("EMAIL_PASSWORD", "")
-EMAIL_ENABLED = all((EMAIL_SENDER, EMAIL_RECEIVER, EMAIL_PASSWORD))
