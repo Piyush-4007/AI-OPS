@@ -80,13 +80,21 @@ def sample():
 def recent():
     """Ten minutes in 30s steps, oldest first, for a diagnosis. None marks missing data."""
     end = int(time.time())
+
+    def steps(values):
+        points = {t: float(v) for t, v in values}
+        return [round(points[t], 2) if math.isfinite(points.get(t, math.nan)) else None for t in range(end - 600, end + 1, 30)]
+
     series = {}
     for name, promql in {"cpu_percent": CPU, "memory_percent": RAM, "failed_requests_percent": "testapp:errors:percent",
-                         "average_response_seconds": "testapp:latency:seconds", "requests_per_second": "testapp:requests:rate",
+                         "average_response_seconds": "testapp:latency:seconds", "requests_per_second": "sum(rate(testapp_requests_total[1m]))",
                          "pods_answering": 'count(up{job="testapp"} == 1)'}.items():
         result = _get("query_range", {"query": promql, "start": end - 600, "end": end, "step": "30s"})
-        points = {t: float(v) for t, v in result[0]["values"]} if result else {}
-        series[name] = [round(points[t], 2) if math.isfinite(points.get(t, math.nan)) else None for t in range(end - 600, end + 1, 30)]
+        series[name] = steps(result[0]["values"] if result else [])
+    # Endpoints differ a lot in cost, so the total alone cannot explain CPU use. Fault injection
+    # endpoints are left out, because they would give the answer away.
+    by_path = _get("query_range", {"query": 'sum by (path) (rate(testapp_requests_total{path!~"/(stress|memory|fault|disk|restart).*"}[1m]))', "start": end - 600, "end": end, "step": "30s"})
+    series["requests_per_second_by_path"] = {r["metric"]["path"]: steps(r["values"]) for r in by_path}
     return series
 
 

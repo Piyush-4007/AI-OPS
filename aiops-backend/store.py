@@ -57,6 +57,12 @@ def get(incident):
     return _incident(rows[0]) if rows else None
 
 
+def recent_fixes():
+    """What was tried lately, so a diagnosis does not repeat a fix that did not help."""
+    return [{"fix": i["diagnosis"]["fix"], "started": i["fix_started"], "result": i["status"], "closed": i["closed"],
+             "alerts": [a["name"] for a in i["alerts"]]} for i in incidents(3) if i["fix_started"] and i["closed"]]
+
+
 def open_incident():
     rows = _run("SELECT * FROM incidents WHERE closed IS NULL ORDER BY id DESC LIMIT 1")[0]
     return _incident(rows[0]) if rows else None
