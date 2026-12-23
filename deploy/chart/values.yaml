@@ -25,6 +25,9 @@ diagnosis:
 testapp:
   replicas: 1
 
+# Requests per second of the demo traffic surge: slightly more than one replica can serve.
+surgePerSecond: 18
+
 prometheus:
   retention: 2d
   storage: 2Gi

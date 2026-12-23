@@ -10,6 +10,7 @@ data:
   DIAGNOSIS_DAILY_LIMIT: {{ .Values.diagnosis.dailyLimit | quote }}
   DIAGNOSIS_MODE: {{ .Values.diagnosis.mode }}
   WATCH_INCIDENTS: "true"
+  SURGE_PER_SECOND: {{ .Values.surgePerSecond | quote }}
   DATABASE: /data/aiops.db
 {{- if .Values.persistence }}
 ---
@@ -37,7 +38,7 @@ spec:
     metadata:
       labels: {{- include "aiops.labels" (dict "name" "backend" "root" .) | nindent 8 }}
       annotations:
-        checksum/config: {{ list .Values.environmentName .Values.chatDailyLimit .Values.diagnosis | toJson | sha256sum }}
+        checksum/config: {{ list .Values.environmentName .Values.chatDailyLimit .Values.diagnosis .Values.surgePerSecond | toJson | sha256sum }}
     spec:
       serviceAccountName: backend
       securityContext:

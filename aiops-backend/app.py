@@ -166,7 +166,7 @@ _surge = threading.Event()
 _surge_ends = 0
 
 
-def surge(seconds=480, per_second=18):
+def surge(seconds=480, per_second=config.SURGE_PER_SECOND):
     """Genuine traffic above what one replica can serve."""
     global _surge_ends
     if _surge.is_set() and time.monotonic() < _surge_ends:

@@ -1,2 +1,3 @@
 environmentName: AWS EKS
 persistence: false
+surgePerSecond: 5
