@@ -3,7 +3,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { Cpu, MemoryStick, HardDrive, Activity, ArrowDownToLine, ArrowUpFromLine, Clock, Heart, Zap, Bell, Bot, Terminal, MessageSquare, ChevronRight, TrendingUp, TrendingDown, Minus, Shield, AlertTriangle, CheckCircle, XCircle, RefreshCw, Trash2, Database, ChevronLeft, LayoutDashboard, Wifi, ArrowRight, Download, FileText } from 'lucide-react'
 import axios from 'axios'
 
-const API = 'http://34.230.84.208:5000'
+const API = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const ANTHROPIC_KEY = import.meta.env.VITE_ANTHROPIC_KEY
 
 const C = {

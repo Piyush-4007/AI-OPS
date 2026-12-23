@@ -101,13 +101,13 @@ failure.
 ```bash
 cd aiops-dashboard
 npm install
-cp .env.example .env      # then add your Anthropic API key
+cp .env.example .env      # then set the backend address and Anthropic API key
 npm run dev
 ```
 
 Open http://localhost:5173.
 
-> **Backend address:** the API host is set at the top of `src/App.jsx`. An EC2 instance gets
+> **Backend address:** the API host is set by `VITE_API_URL` in `.env`. An EC2 instance gets
 > a **new public IP every time it stops and starts**, so this needs updating after each
 > restart. Assigning an Elastic IP would remove that step.
 
@@ -122,9 +122,13 @@ Open http://localhost:5173.
 | `GET /api/processes` | Running process list |
 | `GET /api/alerts` | Active alerts |
 | `GET /api/anomaly` | Anomaly score from the ML model |
-| `POST /api/action/*` | Stress-test triggers (11 endpoints) |
+| `GET /api/action/*` | Stress-test and maintenance actions (12 endpoints, no authentication) |
 
 ## Security note
+
+The `/api/action/*` endpoints have **no authentication** and run real workloads on the host,
+so anyone who can reach port 5000 can trigger them. They also use `GET` for operations that
+change state. Restrict port 5000 to your own IP, and stop the instance when it is not in use.
 
 The AI chat feature currently reads its API key from a `VITE_`-prefixed environment
 variable. Vite inlines those into the client bundle at build time, which means the key is

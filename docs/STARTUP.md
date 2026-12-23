@@ -29,13 +29,14 @@ Wait ~30 seconds, then copy the **Public IPv4 address**.
 
 ## Step 2 — Point the frontend at the new IP
 
-Open `aiops-dashboard\src\App.jsx` and update **line 6**:
+Open `aiops-dashboard\.env` and set the backend address, adding the line if it is missing:
 
-```js
-const API = 'http://YOUR_NEW_IP:5000'
+```
+VITE_API_URL=http://YOUR_NEW_IP:5000
 ```
 
-Keep the `http://` and the `:5000`. Save — Vite hot-reloads, no restart needed.
+Keep the `http://` and the `:5000`. Save — Vite restarts itself when
+`.env` changes. If the variable is missing, the dashboard uses `http://localhost:5000`.
 
 The IP shown in the dashboard header is derived from this value, so it updates too.
 
@@ -111,7 +112,7 @@ sudo systemctl start aiops-backend
 stays unresponsive (this can happen after a full stress test), reboot it from the AWS
 Console — and remember the IP changes again.
 
-**Cards show loading skeletons** — wrong IP in `App.jsx` line 6, or the backend is down.
+**Cards show loading skeletons** — wrong `VITE_API_URL` in `.env`, or the backend is down.
 
 **Checking email alerts**
 
