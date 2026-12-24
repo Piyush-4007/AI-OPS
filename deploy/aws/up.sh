@@ -1,5 +1,5 @@
 #!/bin/sh
-# Deploys the pushed v2 branch to the cluster made by "terraform apply", with Argo CD.
+# Deploys the pushed main branch to the cluster made by "terraform apply", with Argo CD.
 set -e
 cd "$(dirname "$0")/../.."
 K="kubectl --context aiops-demo"

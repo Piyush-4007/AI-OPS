@@ -1,6 +1,6 @@
 # Creates the local cluster if needed and runs AIOps on it. Safe to run again.
 #   up.ps1           builds the images from this folder and installs the chart
-#   up.ps1 -FromGit  installs Argo CD, which deploys the pushed v2 branch and keeps it in sync
+#   up.ps1 -FromGit  installs Argo CD, which deploys the pushed main branch and keeps it in sync
 param([switch]$FromGit)
 
 $ErrorActionPreference = 'Stop'

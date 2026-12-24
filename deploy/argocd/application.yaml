@@ -9,7 +9,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/Piyush-4007/AI-OPS.git
-    targetRevision: v2
+    targetRevision: main
     path: deploy/chart
     helm:
       valueFiles: [values.yaml, values-release.yaml]

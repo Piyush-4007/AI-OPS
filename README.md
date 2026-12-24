@@ -1,88 +1,91 @@
-# AIOps — AI-Assisted DevOps Monitoring
+# AIOps: AI-assisted incident response on Kubernetes
 
-A real-time monitoring dashboard with machine-learning anomaly detection, email alerting
-and an AI chat assistant. It watches a containerized workload that can be stressed on
-purpose, so the whole detection pipeline can be demonstrated on one laptop.
+Something breaks. AIOps detects it, Claude explains the likely cause and suggests a fix, a
+person approves it, and the app recovers.
 
-> **v2 is in progress.** Version 1 ran on an AWS EC2 server; the screenshots, diagram and
-> report below are from it. Version 2 runs in containers and is moving to Kubernetes.
+![An incident waiting for approval, with the diagnosis, evidence and suggested fix](screenshots/incident-approval.png)
 
-![Architecture](docs/architecture.png)
+## Results
 
-## Features
+On 23 December 2026 it ran on AWS EKS, deployed from this repository by Argo CD. I injected four
+faults on purpose. Claude Haiku 5.5 diagnosed each one correctly, the fix was approved, and the app recovered:
 
-- **Incidents** — related alerts become one incident, Claude explains the likely cause from
-  metrics, logs, processes and Kubernetes events, and suggests a fix from a fixed list
-- **Approved fixes** — nothing runs until the operator approves it; then the app is restarted
-  or scaled, recovery is checked, and every step lands in an audit log
-- **Alerting** — Prometheus rules and Alertmanager email, even with no dashboard open
-- **Anomaly detection** — Isolation Forest trained on recorded metrics
-- **AI chat** — questions about the live system, via the Claude API
-- **Fault injection** — runaway CPU, memory leak, exhausted connection pool, traffic surge
-- **GitOps** — CI tests, scans and publishes the images; Argo CD deploys them from Git
-- **Historical charts** — time-series views per metric
+| Fault | Approved fix | Alert to recovery |
+|---|---|---|
+| Traffic surge | Add one replica | 3 min 46 s |
+| Runaway CPU | Restart | 2 min 11 s |
+| Memory leak | Restart | 2 min 6 s |
+| Exhausted connection pool | Restart | 4 min 1 s |
+
+Each time includes a 90-second check that the alerts stay quiet. Approvals were given through the
+operator login, mostly by the demo script within seconds, so a person reading first would take
+longer. This is one demo run on a small test app, not production data.
+
+Getting there took some fixing. In earlier attempts Claude twice suggested restarting an app that was
+only overloaded, because the metrics counted finished requests and not arriving ones. After I added
+arrivals, 12 repeat diagnoses of a surge gave 11 scale-ups, one "no action" and no restarts.
+
+The AWS environment was deleted after the demo. You can run everything on a laptop: see
+[Run it](#run-it).
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph ship["Delivery"]
+        git["GitHub"] --> ci["GitHub Actions<br/>test, scan, build"]
+        ci --> reg["Container registry"]
+        git --> argo["Argo CD"]
+    end
+    subgraph k8s["Kubernetes: kind or AWS EKS"]
+        app["Test app"] --> prom["Prometheus"]
+        prom --> graf["Grafana"]
+        prom --> am["Alertmanager"]
+        prom --> be["Flask backend<br/>incidents, audit log"]
+        be --> ui["React dashboard"]
+    end
+    argo -->|deploys| k8s
+    reg -->|images| k8s
+    am -->|critical alerts| mail["Email"]
+    be <-->|evidence, diagnosis| claude["Claude API"]
+    ui <-->|approve or reject| person["Operator"]
+    be -->|approved fix only| app
+```
+
+1. **Detect:** Prometheus rules fire on CPU, memory, errors, slow responses or an app that is down.
+   Related alerts become one incident.
+2. **Diagnose:** the backend sends Claude recent metrics, logs, processes and Kubernetes events. Claude
+   returns a likely cause, its evidence and one fix from a fixed list.
+3. **Approve:** nothing runs until a logged-in operator approves it.
+4. **Fix and check:** the app is restarted or scaled. The incident closes only after the alerts have
+   been quiet for 90 seconds, and every step is written to an audit log.
+
+![The same incident after the fix](screenshots/incident-recovered.png)
+
+![Grafana during the AWS demo](screenshots/grafana.jpg)
+
+The two incident images are the real dashboard showing data saved from the AWS run. The Grafana image was
+captured live.
+
+## Also included
+
+- **GitOps:** a push is tested, scanned, published and deployed without manual steps. Rolling back
+  is a `git revert`.
+- **Alert emails**, even when no dashboard is open
+- **AI chat** about the live system
+- **Anomaly detection** with an Isolation Forest, shown as an early hint
+- **Fault injection:** runaway CPU, memory leak, exhausted connection pool and traffic surge
 
 ## Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, Vite 8, Tailwind CSS, Recharts |
+| Platform | Kubernetes (kind, AWS EKS), Helm, Terraform |
+| Delivery | GitHub Actions, GitHub Container Registry, Trivy, Argo CD |
+| Monitoring | Prometheus, Alertmanager, Grafana, Node Exporter |
 | Backend | Python 3.12, Flask 3, gunicorn |
-| ML | scikit-learn (Isolation Forest) |
-| Metrics | Prometheus, Node Exporter, container cgroup metrics |
-| Infra | Kubernetes (kind), Helm, Argo CD, GitHub Actions, Docker Compose |
-| Alerting | Prometheus rules, Alertmanager, Gmail SMTP |
-| Dashboards | Grafana, stored as code |
-
-## Screenshots
-
-### Live overview
-
-Health score, key metrics and infrastructure stats, polled from the EC2 host.
-
-![Overview](screenshots/01-overview.png)
-
-![Time series](screenshots/02-time-series.png)
-
-### Detection pipeline, end to end
-
-A stress test is triggered from the dashboard, and the system detects and reports it
-without any manual intervention.
-
-**1. Trigger a fault.** Remote actions run real workloads on the monitored host.
-
-![Actions](screenshots/08-actions.png)
-
-**2. The load is real.** `stress --cpu 4` workers appear in the live process table.
-
-![Processes](screenshots/05-processes.png)
-
-**3. Metrics respond.** CPU climbs to 100% in the time-series view.
-
-![CPU](screenshots/03-cpu.png)
-
-**4. The model flags it.** Isolation Forest scores the sample as anomalous and returns a
-recommendation alongside the input features.
-
-![Anomaly detection](screenshots/06-anomaly-detection.png)
-
-**5. An alert is emailed.** Threshold breaches dispatch an HTML alert via Gmail SMTP,
-with a five-minute per-metric cooldown.
-
-![Email alert](screenshots/09-email-alert.png)
-
-### Other views
-
-![Disk](screenshots/04-disk.png)
-
-![AI chat](screenshots/07-ai-chat.png)
-
-## Architecture
-
-The test app exports its own container CPU and memory usage, and Node Exporter exports host
-metrics. Prometheus collects both. The Flask backend queries Prometheus with PromQL, serves a
-REST API and scores each sample with an Isolation Forest model. nginx serves the React
-frontend and forwards `/api` to the backend.
+| Frontend | React 19, Vite 8, Tailwind CSS, Recharts |
+| AI and ML | Claude Haiku 5.5, scikit-learn |
 
 ## Run it
 
@@ -92,10 +95,10 @@ You need Docker. From this folder:
 docker compose up --build
 ```
 
-Open http://localhost:8080. To run it on a local Kubernetes cluster with Grafana and alert
-emails, use `deploy/kind/up.ps1` instead. AI chat and alert emails are optional: copy `.env.example` to
-`.env` and fill it in first. See [docs/STARTUP.md](docs/STARTUP.md) for details, tests and
-troubleshooting.
+Open http://localhost:8080. Docker Compose shows incidents and diagnoses, but approved fixes need
+Kubernetes. For the full version with fixes, Grafana and alert emails, use `deploy/kind/up.ps1` instead.
+Diagnosis, AI chat and alert emails need your own keys: copy `.env.example` to `.env` and fill it in
+first. See [docs/STARTUP.md](docs/STARTUP.md) for details, tests and troubleshooting.
 
 ## API
 
@@ -158,8 +161,15 @@ There is no HTTPS, so every port is published on `127.0.0.1` only. Do not expose
 aiops-backend/     Flask API: metrics, incidents, diagnosis, fixes, login
 aiops-dashboard/   React + Vite frontend, served by nginx
 aiops-testapp/     The monitored workload
-deploy/            Helm chart, kind cluster, Argo CD, alert rules and their tests
+deploy/            Helm chart, kind cluster, AWS setup, Argo CD, alert rules and their tests
 ml/                Recorded metrics, training and evaluation of the anomaly model
-docs/              Startup guide, architecture diagram, project report
-screenshots/       Dashboard screenshots (version 1)
+docs/              Startup guide, version 1 report and diagram
+screenshots/       Version 2 images, and version 1 in v1/
 ```
+
+## Version 1
+
+Version 1 (July 2026) ran on a single EC2 server. It could show metrics and send alert emails, but it
+could not explain a problem or fix it. See its [code](https://github.com/Piyush-4007/AI-OPS/tree/ca76b9d),
+[report](docs/AIOps_Project_Report.pdf), [diagram](docs/architecture-v1.png) and
+[screenshots](screenshots/v1).

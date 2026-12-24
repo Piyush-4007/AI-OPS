@@ -1,7 +1,7 @@
 # Startup Guide
 
-Runs everything on one computer. The version 1 EC2 instructions are in this file on the
-`main` branch.
+Runs everything on one computer. The version 1 EC2 instructions are in
+[its own guide](https://github.com/Piyush-4007/AI-OPS/blob/ca76b9d/docs/STARTUP.md).
 
 First start Docker Desktop. To get AI chat and alert emails, copy `.env.example` to `.env`
 and fill it in.
@@ -17,7 +17,7 @@ powershell -ExecutionPolicy Bypass -File deploy/kind/up.ps1
 This creates a local cluster, builds the images and installs the Helm chart. Run it again
 after any change. The first run writes a random login password to `.env` as `ADMIN_PASSWORD`.
 
-To let Argo CD deploy the pushed `v2` branch instead, add `-FromGit`. After a push, CI tests and
+To let Argo CD deploy the pushed `main` branch instead, add `-FromGit`. After a push, CI tests and
 publishes the images and records their tags in `deploy/chart/values-release.yaml`; Argo CD picks
 that up within about a minute. To roll back, revert the
 change and its release commit together, then push. Reverting only the release commit does not
