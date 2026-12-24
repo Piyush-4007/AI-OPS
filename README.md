@@ -31,25 +31,21 @@ The AWS environment was deleted after the demo. You can run everything on a lapt
 ## How it works
 
 ```mermaid
-flowchart LR
-    subgraph ship["Delivery"]
-        git["GitHub"] --> ci["GitHub Actions<br/>test, scan, build"]
-        ci --> reg["Container registry"]
-        git --> argo["Argo CD"]
-    end
-    subgraph k8s["Kubernetes: kind or AWS EKS"]
-        app["Test app"] --> prom["Prometheus"]
+flowchart TB
+    git["GitHub"] --> ci["GitHub Actions<br/>test, scan, publish images"]
+    ci --> argo["Argo CD"]
+    argo -->|deploys| app
+    subgraph k8s["Kubernetes (kind or AWS EKS)"]
+        app["Test app"] -->|metrics| prom["Prometheus"]
         prom --> graf["Grafana"]
-        prom --> am["Alertmanager"]
-        prom --> be["Flask backend<br/>incidents, audit log"]
-        be --> ui["React dashboard"]
+        prom -->|alerts| am["Alertmanager"]
+        prom -->|metrics and alerts| be["Backend"]
+        be --> ui["Dashboard"]
     end
-    argo -->|deploys| k8s
-    reg -->|images| k8s
-    am -->|critical alerts| mail["Email"]
-    be <-->|evidence, diagnosis| claude["Claude API"]
+    am --> mail["Email"]
+    be <-->|evidence and diagnosis| claude["Claude API"]
     ui <-->|approve or reject| person["Operator"]
-    be -->|approved fix only| app
+    be -->|approved fix| app
 ```
 
 1. **Detect:** Prometheus rules fire on CPU, memory, errors, slow responses or an app that is down.
