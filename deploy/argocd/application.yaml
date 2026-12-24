@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aiops
+  namespace: argocd
+  # Deleting the application also deletes what it deployed.
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Piyush-4007/AI-OPS.git
+    targetRevision: main
+    path: deploy/chart
+    helm:
+      valueFiles: [values.yaml, values-release.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: aiops
+  # An approved "scale" fix changes this number, and Argo CD must not undo it.
+  ignoreDifferences:
+    - { group: apps, kind: Deployment, name: testapp, jsonPointers: [/spec/replicas] }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [RespectIgnoreDifferences=true]

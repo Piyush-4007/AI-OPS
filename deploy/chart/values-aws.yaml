@@ -1,0 +1,7 @@
+environmentName: AWS EKS
+persistence: false
+# The node has two slow CPUs, so each replica gets half of one. Otherwise replicas would only
+# compete with each other and adding one would not add capacity.
+resources:
+  testapp: { limits: { cpu: 500m } }
+surgePerSecond: 3

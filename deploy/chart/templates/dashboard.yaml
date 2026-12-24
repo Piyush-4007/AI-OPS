@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard
+  labels: {{- include "aiops.labels" (dict "name" "dashboard" "root" .) | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "dashboard" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "aiops.labels" (dict "name" "dashboard" "root" .) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "aiops.podSecurity" . | nindent 8 }}
+      containers:
+        - name: dashboard
+          image: {{ include "aiops.image" .Values.images.dashboard }}
+          securityContext:
+            {{- include "aiops.containerSecurity" . | nindent 12 }}
+            runAsUser: 101
+          env:
+            - { name: BACKEND_URL, value: "http://backend:5000" }
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 10 }
+          resources: {{- toYaml .Values.resources.dashboard | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: conf, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard
+spec:
+  type: NodePort
+  selector: {{- include "aiops.labels" (dict "name" "dashboard" "root" .) | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: http, nodePort: {{ .Values.nodePorts.dashboard }} }]

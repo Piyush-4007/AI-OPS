@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useId } from 'react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { Cpu, MemoryStick, HardDrive, Activity, ArrowDownToLine, ArrowUpFromLine, Clock, Heart, Zap, Bell, Bot, Terminal, MessageSquare, ChevronRight, TrendingUp, TrendingDown, Minus, Shield, AlertTriangle, CheckCircle, XCircle, RefreshCw, Trash2, Database, ChevronLeft, LayoutDashboard, Wifi, ArrowRight, Download, FileText } from 'lucide-react'
+import { Cpu, MemoryStick, HardDrive, Activity, ArrowDownToLine, ArrowUpFromLine, Clock, Heart, Zap, Bell, Bot, Terminal, MessageSquare, ChevronRight, TrendingUp, TrendingDown, Minus, Shield, AlertTriangle, CheckCircle, XCircle, RefreshCw, Database, ChevronLeft, LayoutDashboard, Wifi, ArrowRight, Download, FileText } from 'lucide-react'
 import axios from 'axios'
+import IncidentsPage from './Incidents'
+import LoginBox from './LoginBox'
 
-const API = 'http://34.230.84.208:5000'
-const ANTHROPIC_KEY = import.meta.env.VITE_ANTHROPIC_KEY
+// Same origin by default: nginx (or the Vite dev server) forwards /api to the backend.
+const API = import.meta.env.VITE_API_URL || ''
 
 const C = {
   primary: '#8b5cf6', primaryHover: '#7c3aed', primaryDim: '#6d28d9',
@@ -94,9 +96,10 @@ function TrendBadge({ value, prev }) {
 }
 
 function MiniSparkline({ data, color }) {
+  const uid = useId()
   if (!data || data.length < 2) return <div style={{ height: 40 }} />
   const vals = data.slice(-20)
-  const id = `sp-${color.replace('#', '')}-${Math.random().toString(36).substr(2, 5)}`
+  const id = `sp-${color.replace('#', '')}-${uid}`
   return (
     <ResponsiveContainer width="100%" height={40}>
       <AreaChart data={vals} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
@@ -119,6 +122,7 @@ function MetricCard({ label, value, sub, icon: Icon, color, trend, prev, sparkDa
         <div style={{ width: 40, height: 40, borderRadius: 12, background: `${color}12`, border: `1px solid ${color}20`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <Icon size={18} color={color} strokeWidth={1.8} />
         </div>
+        <div style={{ flex: 1, alignSelf: 'center', marginLeft: 12, fontSize: 13, fontWeight: 600, color: C.textDim }}>{label}</div>
         <TrendBadge value={typeof value === 'string' ? parseFloat(value) : value} prev={prev} />
       </div>
       {loading ? (<div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><Skeleton h={32} w="50%" /><Skeleton h={12} w="70%" /></div>) : (<>
@@ -142,7 +146,8 @@ const CustomTooltip = ({ active, payload, label }) => {
 }
 
 function BigChart({ data, color, title, unit = '', delay = 0 }) {
-  const gId = `bg-${color.replace('#', '')}-${Math.random().toString(36).substr(2, 5)}`
+  const uid = useId()
+  const gId = `bg-${color.replace('#', '')}-${uid}`
   return (
     <div className="glass-card fade-up" style={{ padding: '20px 22px', animationDelay: `${delay}ms` }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
@@ -212,7 +217,7 @@ function ExportButton({ live, extended, anomaly, alerts }) {
   <div class="header">
     <div>
       <div class="logo">AIOps Monitoring</div>
-      <div class="subtitle">AWS EC2 · us-east-1 · t2.micro · Ubuntu 24.04</div>
+      <div class="subtitle">${live?.environment || 'Unknown environment'}</div>
     </div>
     <div class="timestamp">
       <div style="font-weight:700;font-size:14px;">System Health Report</div>
@@ -231,12 +236,12 @@ function ExportButton({ live, extended, anomaly, alerts }) {
     <div class="card">
       <div class="card-label">CPU Usage</div>
       <div class="card-value">${live?.cpu_percent ?? '--'}%</div>
-      <div class="card-sub">5-min average</div>
+      <div class="card-sub">1-min average, % of limit</div>
     </div>
     <div class="card">
       <div class="card-label">RAM Usage</div>
       <div class="card-value">${live?.ram_percent ?? '--'}%</div>
-      <div class="card-sub">of total RAM</div>
+      <div class="card-sub">% of memory limit</div>
     </div>
     <div class="card">
       <div class="card-label">Disk Usage</div>
@@ -265,7 +270,7 @@ function ExportButton({ live, extended, anomaly, alerts }) {
     <div class="card">
       <div class="card-label">Uptime</div>
       <div class="card-value" style="font-size:18px">${formatUptime(live?.uptime_seconds)}</div>
-      <div class="card-sub">since boot</div>
+      <div class="card-sub">since app start</div>
     </div>
   </div>
 
@@ -300,9 +305,9 @@ function ExportButton({ live, extended, anomaly, alerts }) {
       <div style="margin-top:8px"><span class="badge ${anomaly?.is_anomaly ? 'badge-crit' : 'badge-ok'}">${anomaly?.is_anomaly ? 'ANOMALY DETECTED' : 'Normal'}</span></div>
     </div>
     <div class="card">
-      <div class="card-label">Confidence</div>
-      <div class="card-value">${anomaly?.confidence ?? '--'}%</div>
-      <div class="card-sub">model certainty</div>
+      <div class="card-label">Anomaly score</div>
+      <div class="card-value">${anomaly?.score ?? '--'}</div>
+      <div class="card-sub">flagged above ${anomaly?.threshold ?? '--'}</div>
     </div>
     <div class="card">
       <div class="card-label">Algorithm</div>
@@ -337,7 +342,7 @@ function ExportButton({ live, extended, anomaly, alerts }) {
       link.download = `aiops-dashboard-${Date.now()}.png`
       link.href = canvas.toDataURL('image/png')
       link.click()
-    } catch (e) {
+    } catch {
       alert('Screenshot export failed. Try the PDF report instead.')
     }
     setExporting(false)
@@ -361,8 +366,8 @@ function Overview({ live, history, loading }) {
   return (<div>
     <SectionLabel>Key Metrics</SectionLabel>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 22 }}>
-      <MetricCard label="CPU" value={live ? `${live.cpu_percent}%` : null} sub="5-min average" icon={Cpu} color={C.primary} trend={live?.cpu_percent} sparkData={history?.cpu} loading={loading} />
-      <MetricCard label="Memory" value={live ? `${live.ram_percent}%` : null} sub="of total RAM" icon={MemoryStick} color={C.info} trend={live?.ram_percent} sparkData={history?.ram} loading={loading} delay={50} />
+      <MetricCard label="CPU" value={live ? `${live.cpu_percent}%` : null} sub="1-min average, % of limit" icon={Cpu} color={C.primary} trend={live?.cpu_percent} sparkData={history?.cpu} loading={loading} />
+      <MetricCard label="Memory" value={live ? `${live.ram_percent}%` : null} sub="% of memory limit" icon={MemoryStick} color={C.info} trend={live?.ram_percent} sparkData={history?.ram} loading={loading} delay={50} />
       <MetricCard label="Disk" value={live ? `${live.disk_percent}%` : null} sub="root volume" icon={HardDrive} color={C.warning} trend={live?.disk_percent} loading={loading} delay={100} />
       <MetricCard label="Health" value={live ? `${score}/100` : null} sub="overall system" icon={Heart} color={sc} trend={score} loading={loading} delay={150} />
     </div>
@@ -371,7 +376,7 @@ function Overview({ live, history, loading }) {
       <MetricCard label="Net In" value={live ? formatBytes(live.network_in_bytes) : null} sub="bytes/sec" icon={ArrowDownToLine} color={C.success} loading={loading} />
       <MetricCard label="Net Out" value={live ? formatBytes(live.network_out_bytes) : null} sub="bytes/sec" icon={ArrowUpFromLine} color={C.info} loading={loading} delay={50} />
       <MetricCard label="Load Avg" value={live?.load_avg ?? null} sub="1-min" icon={Activity} color={C.warning} loading={loading} delay={100} />
-      <MetricCard label="Uptime" value={live ? formatUptime(live.uptime_seconds) : null} sub="since boot" icon={Clock} color={C.primary} loading={loading} delay={150} />
+      <MetricCard label="Uptime" value={live ? formatUptime(live.uptime_seconds) : null} sub="since app start" icon={Clock} color={C.primary} loading={loading} delay={150} />
     </div>
     <SectionLabel>Time Series</SectionLabel>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -385,7 +390,7 @@ function Overview({ live, history, loading }) {
 
 function CPUPage({ live, history, loading }) {
   return (<div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginBottom: 22 }}>
-    <MetricCard label="CPU" value={live ? `${live.cpu_percent}%` : null} sub="5-min average" icon={Cpu} color={C.primary} trend={live?.cpu_percent} sparkData={history?.cpu} loading={loading} />
+    <MetricCard label="CPU" value={live ? `${live.cpu_percent}%` : null} sub="1-min average, % of limit" icon={Cpu} color={C.primary} trend={live?.cpu_percent} sparkData={history?.cpu} loading={loading} />
     <MetricCard label="Load Avg" value={live?.load_avg ?? null} sub="1-min" icon={Activity} color={C.warning} loading={loading} delay={50} />
     <MetricCard label="Status" value={live ? (live.cpu_percent > 80 ? 'High' : 'Normal') : null} sub="threshold: 80%" icon={live?.cpu_percent > 80 ? AlertTriangle : CheckCircle} color={live?.cpu_percent > 80 ? C.danger : C.success} loading={loading} delay={100} />
   </div><BigChart data={history?.cpu} color={C.primary} title="CPU Usage — Last Hour" unit="%" /></div>)
@@ -393,7 +398,7 @@ function CPUPage({ live, history, loading }) {
 
 function MemoryPage({ live, history, loading }) {
   return (<div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginBottom: 22 }}>
-    <MetricCard label="RAM Used" value={live ? `${live.ram_percent}%` : null} sub="of total" icon={MemoryStick} color={C.info} trend={live?.ram_percent} sparkData={history?.ram} loading={loading} />
+    <MetricCard label="RAM Used" value={live ? `${live.ram_percent}%` : null} sub="% of memory limit" icon={MemoryStick} color={C.info} trend={live?.ram_percent} sparkData={history?.ram} loading={loading} />
     <MetricCard label="RAM Free" value={live ? `${(100 - live.ram_percent).toFixed(1)}%` : null} sub="available" icon={CheckCircle} color={C.success} loading={loading} delay={50} />
     <MetricCard label="Status" value={live ? (live.ram_percent > 85 ? 'Critical' : 'Normal') : null} sub="threshold: 85%" icon={live?.ram_percent > 85 ? XCircle : CheckCircle} color={live?.ram_percent > 85 ? C.danger : C.success} loading={loading} delay={100} />
   </div><BigChart data={history?.ram} color={C.info} title="Memory Usage — Last Hour" unit="%" /></div>)
@@ -480,7 +485,6 @@ function AlertsPage({ alerts }) {
             <span style={{ fontSize: 10, color: C.textMuted, fontFamily: 'JetBrains Mono, monospace' }}>{new Date(a.timestamp).toLocaleTimeString()}</span>
           </div>
           <div style={{ fontSize: 13, color: C.textDim, lineHeight: 1.6 }}>{a.message}</div>
-          {a.value > 0 && <div style={{ fontSize: 10, color: C.textMuted, marginTop: 6, fontFamily: 'JetBrains Mono, monospace', background: 'rgba(255,255,255,0.04)', display: 'inline-block', padding: '2px 8px', borderRadius: 99 }}>current: {a.value}%</div>}
         </div>
       )})}
     </div>
@@ -494,8 +498,8 @@ function AIPage({ anomaly }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
         <MetricCard label="AI Status" value={isAnomaly ? 'Anomaly' : 'Normal'} sub="Isolation Forest" icon={StatusIcon} color={c} />
-        <MetricCard label="Confidence" value={`${anomaly.confidence}%`} sub="model certainty" icon={Bot} color={C.primary} trend={anomaly.confidence} delay={50} />
-        <MetricCard label="Algorithm" value="IsoForest" sub="scikit-learn v1.4" icon={Database} color={C.info} delay={100} />
+        <MetricCard label="Anomaly Score" value={`${anomaly.score}`} sub={`flagged above ${anomaly.threshold}`} icon={Bot} color={C.primary} delay={50} />
+        <MetricCard label="Algorithm" value="IsoForest" sub="early hint only: about 1 in 6 normal samples is flagged" icon={Database} color={C.info} delay={100} />
       </div>
       <div className="glass-card fade-up" style={{ padding: '20px 24px', borderLeft: `3px solid ${c}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><Bot size={14} color={c} /><span style={{ fontSize: 11, fontWeight: 700, color: c, textTransform: 'uppercase', letterSpacing: 1 }}>AI Recommendation</span></div>
@@ -508,9 +512,9 @@ function AIPage({ anomaly }) {
         </div>
       </div>
       <div className="glass-card fade-up" style={{ padding: '20px 24px' }}>
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Confidence Meter</div>
-        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 99, height: 8, overflow: 'hidden', marginBottom: 8 }}><div style={{ width: `${anomaly.confidence}%`, height: '100%', background: `linear-gradient(90deg, ${c}80, ${c})`, borderRadius: 99, transition: 'width 1.5s cubic-bezier(0.4,0,0.2,1)', boxShadow: `0 0 10px ${c}30` }} /></div>
-        <div style={{ fontSize: 12, color: C.textMuted }}><span style={{ fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: c }}>{anomaly.confidence}%</span> — {isAnomaly ? 'anomalous behavior detected' : 'system operating normally'}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Anomaly Score</div>
+        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 99, height: 8, overflow: 'hidden', marginBottom: 8 }}><div style={{ width: `${Math.min(100, anomaly.score * 100)}%`, height: '100%', background: `linear-gradient(90deg, ${c}80, ${c})`, borderRadius: 99, transition: 'width 1.5s cubic-bezier(0.4,0,0.2,1)', boxShadow: `0 0 10px ${c}30` }} /></div>
+        <div style={{ fontSize: 12, color: C.textMuted }}><span style={{ fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: c }}>{anomaly.score}</span> — {isAnomaly ? 'anomalous behavior detected' : 'system operating normally'}</div>
       </div>
     </div>
   )
@@ -520,19 +524,20 @@ function ActionsPage() {
   const [log, setLog] = useState([]), [loading, setLoading] = useState(null), logEndRef = useRef(null)
   const addLog = (msg, color = C.textMuted) => setLog(l => [...l, { msg, color, time: new Date().toLocaleTimeString() }])
   useEffect(() => { logEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [log])
-  const run = async (name, fn) => { setLoading(name); addLog(`▶ ${name}`, C.warning); try { await fn(); addLog(`✓ ${name} completed`, C.success) } catch (e) { addLog(`✗ ${name}: ${e.message}`, C.danger) } setLoading(null) }
+  const run = async (name, fn) => { setLoading(name); addLog(`▶ ${name}`, C.warning); try { await fn(); addLog(`✓ ${name} completed`, C.success) } catch (e) { addLog(`✗ ${name}: ${e.response?.data?.error || e.message}`, C.danger) } setLoading(null) }
   const actions = [
-    { name: 'Trigger CPU Spike', desc: 'stress --cpu 4 --timeout 300s', color: C.danger, icon: Zap, fn: async () => { await axios.get(`${API}/api/action/stress`) } },
-    { name: 'Trigger Memory Spike', desc: 'allocate 800MB — persists until freed', color: C.warning, icon: MemoryStick, fn: async () => { await axios.get(`${API}/api/action/memory-spike`) } },
-    { name: 'Free Memory', desc: 'release all allocated memory', color: C.success, icon: CheckCircle, fn: async () => { await axios.get(`${API}/api/action/free-memory`) } },
-    { name: 'Trigger App Errors', desc: 'fire 20 HTTP 500 errors', color: C.danger, icon: XCircle, fn: async () => { await axios.get(`${API}/api/action/trigger-errors`) } },
-    { name: 'Trigger Slow Response', desc: 'simulate 3s response time × 3', color: C.warning, icon: Clock, fn: async () => { await axios.get(`${API}/api/action/slow-response`) } },
-    { name: 'Restart Flask App', desc: 'restart monitored_app on port 5001', color: C.info, icon: RefreshCw, fn: async () => { await axios.get(`${API}/api/action/restart-app`) } },
-    { name: 'Clear System Logs', desc: 'journalctl --vacuum-size=50M', color: C.info, icon: Trash2, fn: async () => { await axios.get(`${API}/api/action/clear-logs`) } },
-    { name: 'Generate CPU Load', desc: 'calculate primes × 10 requests', color: C.primary, icon: Cpu, fn: async () => { await axios.get(`${API}/api/action/cpu-load`) } },
+    { name: 'Trigger CPU Spike', desc: 'saturate the container CPU for 300s', color: C.danger, icon: Zap, fn: async () => { await axios.post(`${API}/api/action/stress`) } },
+    { name: 'Trigger Memory Spike', desc: 'allocate 800MB — persists until freed', color: C.warning, icon: MemoryStick, fn: async () => { await axios.post(`${API}/api/action/memory-spike`) } },
+    { name: 'Free Memory', desc: 'release all allocated memory', color: C.success, icon: CheckCircle, fn: async () => { await axios.post(`${API}/api/action/free-memory`) } },
+    { name: 'Trigger App Errors', desc: 'exhaust the connection pool: requests fail until restart', color: C.danger, icon: XCircle, fn: async () => { await axios.post(`${API}/api/action/trigger-errors`) } },
+    { name: 'Trigger Traffic Surge', desc: 'genuine requests above what one replica can serve', color: C.warning, icon: TrendingUp, fn: async () => { await axios.post(`${API}/api/action/traffic-surge`) } },
+    { name: 'Reset Replicas', desc: 'scale the app back to one replica', color: C.info, icon: Database, fn: async () => { await axios.post(`${API}/api/action/reset-replicas`) } },
+    { name: 'Trigger Slow Response', desc: 'simulate 3s response time × 3', color: C.warning, icon: Clock, fn: async () => { await axios.post(`${API}/api/action/slow-response`) } },
+    { name: 'Restart Flask App', desc: 'restart the monitored container', color: C.info, icon: RefreshCw, fn: async () => { await axios.post(`${API}/api/action/restart-app`) } },
+    { name: 'Generate CPU Load', desc: 'calculate primes × 10 requests', color: C.primary, icon: Cpu, fn: async () => { await axios.post(`${API}/api/action/cpu-load`) } },
     { name: 'Check App Status', desc: 'GET /stats — error rate, response time', color: C.success, icon: Activity, fn: async () => { const r = await axios.get(`${API}/api/action/app-status`); addLog(JSON.stringify(r.data), C.info) } },
-    { name: '🔥 Full System Stress', desc: 'CPU + Memory + Disk I/O + App errors — all at once', color: '#ff4444', icon: Zap, fn: async () => { const r = await axios.get(`${API}/api/action/full-stress`); addLog(`Stressing: ${r.data.targets.join(', ')}`, C.warning) } },
-{ name: '⛔ Stop All Stress', desc: 'kill stress, free memory, clean up everything', color: C.success, icon: CheckCircle, fn: async () => { await axios.get(`${API}/api/action/full-stress-stop`) } },
+    { name: '🔥 Full System Stress', desc: 'CPU + Memory + Disk I/O + App errors — all at once', color: '#ff4444', icon: Zap, fn: async () => { await axios.post(`${API}/api/action/full-stress`) } },
+{ name: '⛔ Stop All Stress', desc: 'kill stress, free memory, clean up everything', color: C.success, icon: CheckCircle, fn: async () => { await axios.post(`${API}/api/action/full-stress-stop`) } },
   ]
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -565,14 +570,14 @@ function ActionsPage() {
   )
 }
 
-function AIChatPage({ live, anomaly }) {
+function AIChatPage() {
   const [messages, setMessages] = useState([{ role: 'assistant', content: "Hi! I'm your AIOps AI assistant. I can see your live server metrics. Ask me anything about server health, performance, or recommended actions." }])
   const [input, setInput] = useState(''), [loading, setLoading] = useState(false), bottomRef = useRef(null)
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
   const send = async () => {
     if (!input.trim() || loading) return; const msg = input.trim(); setInput(''); setMessages(m => [...m, { role: 'user', content: msg }]); setLoading(true)
-    const sys = `You are an expert DevOps AI assistant monitoring an AWS EC2 t2.micro Ubuntu 24.04 server. Live metrics: CPU ${live?.cpu_percent}%, RAM ${live?.ram_percent}%, Disk ${live?.disk_percent}%, Load avg ${live?.load_avg}, Uptime ${live ? formatUptime(live.uptime_seconds) : 'unknown'}, Network in ${formatBytes(live?.network_in_bytes)}. AI anomaly detection: ${anomaly?.is_anomaly ? 'ANOMALY DETECTED' : 'Normal'} at ${anomaly?.confidence}% confidence. AI recommendation: ${anomaly?.recommendation}. Be concise, technical, practical.`
-    try { const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, system: sys, messages: [{ role: 'user', content: msg }] }) }); const data = await res.json(); setMessages(m => [...m, { role: 'assistant', content: data.content?.[0]?.text || 'No response.' }]) } catch { setMessages(m => [...m, { role: 'assistant', content: 'Connection error.' }]) }
+    const reply = content => setMessages(m => [...m, { role: 'assistant', content }])
+    try { const { data } = await axios.post(`${API}/api/chat`, { message: msg }); reply(data.reply) } catch (e) { reply(e.response?.data?.error || 'Connection error.') }
     setLoading(false)
   }
   const suggestions = ['How is my server?', 'RAM concerns?', 'CPU spike cause?', 'Recommendations?']
@@ -605,7 +610,7 @@ function AIChatPage({ live, anomaly }) {
 const NAV_SECTIONS = [
   { label: 'Dashboard', items: [{ id: 'overview', icon: LayoutDashboard, label: 'Overview' }] },
   { label: 'Monitoring', items: [{ id: 'cpu', icon: Cpu, label: 'CPU' }, { id: 'memory', icon: MemoryStick, label: 'Memory' }, { id: 'network', icon: Wifi, label: 'Network' }, { id: 'disk', icon: HardDrive, label: 'Disk' }, { id: 'processes', icon: Terminal, label: 'Processes' }] },
-  { label: 'Intelligence', items: [{ id: 'alerts', icon: Bell, label: 'Alerts' }, { id: 'ai', icon: Bot, label: 'AI Anomaly' }, { id: 'chat', icon: MessageSquare, label: 'AI Chat' }] },
+  { label: 'Intelligence', items: [{ id: 'incidents', icon: Shield, label: 'Incidents' }, { id: 'alerts', icon: Bell, label: 'Alerts' }, { id: 'ai', icon: Bot, label: 'AI Anomaly' }, { id: 'chat', icon: MessageSquare, label: 'AI Chat' }] },
   { label: 'Operations', items: [{ id: 'actions', icon: Zap, label: 'Actions' }] }
 ]
 
@@ -614,16 +619,18 @@ export default function App() {
   const [processes, setProcesses] = useState([]), [alerts, setAlerts] = useState([]), [anomaly, setAnomaly] = useState(null)
   const [extended, setExtended] = useState(null)
   const [lastUpdate, setLastUpdate] = useState(''), [loading, setLoading] = useState(true), [collapsed, setCollapsed] = useState(false)
-  const fetch_ = async (url, set) => { try { const r = await axios.get(url); set(r.data) } catch { } }
+  const [connected, setConnected] = useState(false), [user, setUser] = useState(null)
+  const fetch_ = async (url, set) => { try { const r = await axios.get(url); set(r.data); return true } catch { return false } }
   useEffect(() => {
     const go = async () => {
-      await fetch_(`${API}/api/metrics/live`, d => { setLive(d); setLastUpdate(new Date().toLocaleTimeString()); setLoading(false) })
+      setConnected(await fetch_(`${API}/api/metrics/live`, d => { setLive(d); setLastUpdate(new Date().toLocaleTimeString()); setLoading(false) }))
       fetch_(`${API}/api/processes`, setProcesses)
       fetch_(`${API}/api/alerts`, setAlerts)
       fetch_(`${API}/api/anomaly`, setAnomaly)
       fetch_(`${API}/api/metrics/extended`, setExtended)
     }
     go()
+    fetch_(`${API}/api/session`, d => setUser(d.user))
     fetch_(`${API}/api/metrics/history`, setHistory)
     const t1 = setInterval(go, 15000), t2 = setInterval(() => fetch_(`${API}/api/metrics/history`, setHistory), 60000)
     return () => { clearInterval(t1); clearInterval(t2) }
@@ -638,9 +645,10 @@ export default function App() {
     disk: <DiskPage live={live} history={history} extended={extended} loading={loading} />,
     processes: <ProcessesPage processes={processes} />,
     alerts: <AlertsPage alerts={alerts} />,
+    incidents: <IncidentsPage api={API} user={user} C={C} />,
     ai: <AIPage anomaly={anomaly} />,
     actions: <ActionsPage />,
-    chat: <AIChatPage live={live} anomaly={anomaly} />
+    chat: <AIChatPage />
   }
 
   return (
@@ -677,17 +685,18 @@ export default function App() {
             </div>))}
           </div>
           <div style={{ padding: collapsed ? '12px 6px' : '12px 16px', borderTop: `1px solid ${C.border}` }}>
-            {!collapsed && <><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}><LiveDot size={5} /><span style={{ color: C.success, fontWeight: 600, fontSize: 10 }}>Live</span><span style={{ marginLeft: 'auto', color: C.textFaint, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>{lastUpdate}</span></div><div style={{ color: C.textFaint, fontSize: 9 }}>EC2 · us-east-1 · t2.micro</div></>}
+            {!collapsed && <><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>{connected && <LiveDot size={5} />}<span style={{ color: connected ? C.success : C.danger, fontWeight: 600, fontSize: 10 }}>{connected ? 'Live' : 'Offline'}</span><span style={{ marginLeft: 'auto', color: C.textFaint, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>{lastUpdate}</span></div><div style={{ color: C.textFaint, fontSize: 9 }}>{live?.environment || 'Unknown environment'}</div></>}
             <button onClick={() => setCollapsed(!collapsed)} style={{ marginTop: collapsed ? 0 : 8, width: '100%', padding: '6px 0', background: 'rgba(255,255,255,0.03)', border: `1px solid ${C.border}`, borderRadius: 8, cursor: 'pointer', color: C.textFaint, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>{collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}</button>
           </div>
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', zIndex: 1 }}>
           <div style={{ padding: '14px 26px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${C.border}`, background: 'rgba(10,10,18,0.6)', backdropFilter: 'blur(12px)' }}>
-            <div><h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>{NAV_SECTIONS.flatMap(s => s.items).find(n => n.id === page)?.label}</h1><div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>aiops-server · <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10 }}>{live?.ip || API.replace(/^https?:\/\//, '').replace(/:\d+$/, '')}</span> · Ubuntu 24.04</div></div>
+            <div><h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>{NAV_SECTIONS.flatMap(s => s.items).find(n => n.id === page)?.label}</h1><div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>aiops-testapp · {live?.environment || 'connecting...'}</div></div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <LoginBox api={API} user={user} onChange={setUser} C={C} />
               <ExportButton live={live} extended={extended} anomaly={anomaly} alerts={alerts} />
               <div style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${C.border}`, borderRadius: 10, padding: '7px 14px', fontSize: 11, color: C.textMuted, display: 'flex', alignItems: 'center', gap: 5 }}><Clock size={12} color={C.textFaint} /> {lastUpdate || '...'}</div>
-              <div style={{ background: C.successDim, border: `1px solid ${C.success}25`, borderRadius: 10, padding: '7px 14px', fontSize: 11, color: C.success, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><LiveDot size={5} /> Connected</div>
+              <div style={{ background: connected ? C.successDim : C.dangerDim, border: `1px solid ${connected ? C.success : C.danger}25`, borderRadius: 10, padding: '7px 14px', fontSize: 11, color: connected ? C.success : C.danger, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>{connected && <LiveDot size={5} />} {connected ? 'Connected' : 'No data'}</div>
             </div>
           </div>
           <div style={{ flex: 1, overflow: 'auto', padding: '22px 26px' }}>{pages[page]}</div>

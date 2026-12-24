@@ -1,0 +1,4 @@
+Flask==3.1.*
+gunicorn==27.*
+prometheus-client==0.*
+psutil==7.*

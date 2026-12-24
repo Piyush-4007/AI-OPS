@@ -1,0 +1,74 @@
+# Start everything with: docker compose up --build
+# Ports are bound to 127.0.0.1 because there is no HTTPS.
+name: aiops
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  frontend:
+    <<: *hardening
+    build: ./aiops-dashboard
+    image: aiops-dashboard:dev
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: { backend: { condition: service_healthy } }
+    mem_limit: 128m
+
+  backend:
+    <<: *hardening
+    build: ./aiops-backend
+    image: aiops-backend:dev
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      WATCH_INCIDENTS: "true"
+      CHAT_DAILY_LIMIT: ${CHAT_DAILY_LIMIT:-50}
+      ENVIRONMENT_NAME: Docker Compose
+      PROMETHEUS_URL: http://prometheus:9090
+      TESTAPP_URL: http://testapp:5001
+    ports: ["127.0.0.1:5000:5000"]
+    depends_on: { testapp: { condition: service_healthy }, prometheus: { condition: service_started } }
+    healthcheck: &health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    mem_limit: 512m
+
+  testapp:
+    <<: *hardening
+    build: ./aiops-testapp
+    image: aiops-testapp:dev
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5001/healthz', timeout=3)"]
+    cpus: 1
+    mem_limit: 1g
+
+  traffic:
+    <<: *hardening
+    image: aiops-testapp:dev
+    command: ["python", "traffic.py", "http://testapp:5001"]
+    healthcheck: { disable: true }
+    depends_on: { testapp: { condition: service_healthy } }
+    mem_limit: 64m
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=1d", "--query.lookback-delta=30s"]
+    volumes:
+      - ./deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/chart/files/rules.yaml:/etc/prometheus/rules.yaml:ro
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 512m
+
+  node-exporter:
+    <<: *hardening
+    image: prom/node-exporter:v1.9.1
+    # Report the container's root filesystem (overlay), which is excluded by default.
+    command: ["--collector.filesystem.fs-types-exclude=^(proc|sysfs|tmpfs|devtmpfs|cgroup2?|mqueue|devpts)$$"]
+    mem_limit: 64m

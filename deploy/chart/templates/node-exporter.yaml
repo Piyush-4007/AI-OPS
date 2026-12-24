@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  labels: {{- include "aiops.labels" (dict "name" "node-exporter" "root" .) | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "node-exporter" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "aiops.labels" (dict "name" "node-exporter" "root" .) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # Needed to report the node's network instead of this pod's.
+      hostNetwork: true
+      tolerations: [{ operator: Exists }]
+      securityContext:
+        {{- include "aiops.podSecurity" . | nindent 8 }}
+        runAsUser: 65534
+      containers:
+        - name: node-exporter
+          image: {{ include "aiops.image" .Values.images.nodeExporter }}
+          args:
+            - --path.rootfs=/host
+            - --collector.filesystem.fs-types-exclude=^(proc|sysfs|tmpfs|devtmpfs|cgroup2?|mqueue|devpts|nsfs)$
+            - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/(containerd|kubelet))($|/)
+          securityContext: {{- include "aiops.containerSecurity" . | nindent 12 }}
+          ports: [{ name: http, containerPort: 9100 }]
+          readinessProbe: { httpGet: { path: /, port: http } }
+          resources: {{- toYaml .Values.resources.nodeExporter | nindent 12 }}
+          volumeMounts: [{ name: host, mountPath: /host, readOnly: true, mountPropagation: HostToContainer }]
+      volumes: [{ name: host, hostPath: { path: / } }]

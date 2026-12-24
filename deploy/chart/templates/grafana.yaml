@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - { name: Prometheus, uid: prometheus, type: prometheus, url: "http://prometheus:9090", isDefault: true }
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - { name: aiops, type: file, options: { path: /dashboards } }
+{{ (.Files.Glob "files/dashboard.json").AsConfig | indent 2 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  labels: {{- include "aiops.labels" (dict "name" "grafana" "root" .) | nindent 4 }}
+spec:
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "grafana" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "aiops.labels" (dict "name" "grafana" "root" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/dashboard.json" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "aiops.podSecurity" . | nindent 8 }}
+        runAsUser: 472
+        fsGroup: 472
+      containers:
+        - name: grafana
+          image: {{ include "aiops.image" .Values.images.grafana }}
+          securityContext: {{- include "aiops.containerSecurity" . | nindent 12 }}
+          env:
+            # Read-only for visitors, with no admin account: dashboards are changed in Git.
+            - { name: GF_AUTH_ANONYMOUS_ENABLED, value: "true" }
+            - { name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer }
+            - { name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true" }
+            - { name: GF_AUTH_BASIC_ENABLED, value: "false" }
+            - { name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION, value: "true" }
+            - { name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /dashboards/dashboard.json }
+            - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false" }
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true" }
+          ports: [{ name: http, containerPort: 3000 }]
+          readinessProbe: { httpGet: { path: /api/health, port: http } }
+          livenessProbe: { httpGet: { path: /api/health, port: http }, initialDelaySeconds: 60, timeoutSeconds: 5 }
+          resources: {{- toYaml .Values.resources.grafana | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/grafana/provisioning/datasources/datasource.yaml, subPath: datasource.yaml }
+            - { name: config, mountPath: /etc/grafana/provisioning/dashboards/provider.yaml, subPath: provider.yaml }
+            - { name: config, mountPath: /dashboards/dashboard.json, subPath: dashboard.json }
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: grafana } }
+        - { name: data, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+spec:
+  type: NodePort
+  selector: {{- include "aiops.labels" (dict "name" "grafana" "root" .) | nindent 4 }}
+  ports: [{ name: http, port: 3000, targetPort: http, nodePort: {{ .Values.nodePorts.grafana }} }]

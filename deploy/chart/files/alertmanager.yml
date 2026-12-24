@@ -1,0 +1,31 @@
+global:
+  smtp_smarthost: smtp.gmail.com:587
+  smtp_from: __SENDER__
+  smtp_auth_username: __SENDER__
+  smtp_auth_password_file: /etc/alertmanager/secret/EMAIL_PASSWORD
+route:
+  receiver: none
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - { receiver: email, matchers: ['severity="critical"'] }
+inhibit_rules:
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [alertname]
+receivers:
+  - name: none
+  - name: email
+    email_configs:
+      - to: __RECEIVER__
+        send_resolved: true
+        headers:
+          Subject: '[AIOps] {{ if eq .Status "firing" }}CRITICAL{{ else }}Resolved{{ end }}: {{ .GroupLabels.alertname }}'
+        html: |
+          {{ range .Alerts }}
+          <h2>{{ if eq .Status "firing" }}&#128308;{{ else }}&#9989; Resolved:{{ end }} {{ .Labels.alertname }}</h2>
+          <p>{{ .Annotations.summary }}</p>
+          <p>Started {{ .StartsAt.Format "2006-01-02 15:04:05 MST" }}{{ if eq .Status "resolved" }}, ended {{ .EndsAt.Format "15:04:05 MST" }}{{ end }}.</p>
+          {{ end }}

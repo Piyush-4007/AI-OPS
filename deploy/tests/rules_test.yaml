@@ -1,0 +1,31 @@
+# Run with: promtool test rules rules_test.yaml
+rule_files: [../chart/files/rules.yaml]
+evaluation_interval: 5s
+tests:
+  - name: normal load stays quiet
+    interval: 5s
+    input_series:
+      - { series: 'up{job="testapp"}', values: 1x60 }
+      - { series: workload_cpu_usage_seconds_total, values: 0+0.5x60 }
+      - { series: workload_cpu_limit_cores, values: 1x60 }
+      - { series: 'testapp_requests_total{status="200"}', values: 0+1x60 }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: HighCPU, exp_alerts: [] }
+      - { eval_time: 4m, alertname: HighErrorRate, exp_alerts: [] }
+      - { eval_time: 4m, alertname: AppDown, exp_alerts: [] }
+  - name: saturated CPU is critical
+    interval: 5s
+    input_series:
+      - { series: workload_cpu_usage_seconds_total, values: 0+4.5x60 }
+      - { series: workload_cpu_limit_cores, values: 1x60 }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="HighCPU",severity="critical",alertstate="firing"})', eval_time: 3m, exp_samples: [{ value: 1 }] }
+  - name: failing requests and a missing app
+    interval: 5s
+    input_series:
+      - { series: 'up{job="testapp"}', values: 0x60 }
+      - { series: 'testapp_requests_total{status="200"}', values: 0+1x60 }
+      - { series: 'testapp_requests_total{status="500"}', values: 0+1x60 }
+    promql_expr_test:
+      - { expr: 'testapp:errors:percent', eval_time: 3m, exp_samples: [{ labels: 'testapp:errors:percent', value: 50 }] }
+      - { expr: 'count(ALERTS{alertname=~"HighErrorRate|AppDown",alertstate="firing"})', eval_time: 3m, exp_samples: [{ value: 2 }] }

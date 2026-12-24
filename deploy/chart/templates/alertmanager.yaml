@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager
+data:
+{{ (.Files.Glob "files/alertmanager.yml").AsConfig | indent 2 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  labels: {{- include "aiops.labels" (dict "name" "alertmanager" "root" .) | nindent 4 }}
+spec:
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "aiops.labels" (dict "name" "alertmanager" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "aiops.labels" (dict "name" "alertmanager" "root" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/alertmanager.yml" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "aiops.podSecurity" . | nindent 8 }}
+        runAsUser: 65534
+        fsGroup: 65534
+      initContainers:
+        # Email addresses come from the Secret, so they never appear in Git or in Helm values.
+        - name: configure
+          image: {{ include "aiops.image" .Values.images.alertmanager }}
+          command:
+            - sh
+            - -ec
+            - |
+              if [ -n "$EMAIL_SENDER" ] && [ -n "$EMAIL_RECEIVER" ] && [ -s /secret/EMAIL_PASSWORD ]; then
+                sed -e "s|__SENDER__|$EMAIL_SENDER|" -e "s|__RECEIVER__|$EMAIL_RECEIVER|" /template/alertmanager.yml > /config/alertmanager.yml
+              else
+                echo "Email settings are incomplete, so alerts will not be emailed"
+                printf 'route: { receiver: none }\nreceivers: [{ name: none }]\n' > /config/alertmanager.yml
+              fi
+          env:
+            {{- range list "EMAIL_SENDER" "EMAIL_RECEIVER" }}
+            - name: {{ . }}
+              valueFrom: { secretKeyRef: { name: {{ $.Values.existingSecret }}, key: {{ . }}, optional: true } }
+            {{- end }}
+          securityContext: {{- include "aiops.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources.alertmanager | nindent 12 }}
+          volumeMounts:
+            - { name: template, mountPath: /template }
+            - { name: config, mountPath: /config }
+            - { name: secret, mountPath: /secret }
+      containers:
+        - name: alertmanager
+          image: {{ include "aiops.image" .Values.images.alertmanager }}
+          args: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/data, --cluster.listen-address=]
+          securityContext: {{- include "aiops.containerSecurity" . | nindent 12 }}
+          ports: [{ name: http, containerPort: 9093 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: http } }
+          livenessProbe: { httpGet: { path: /-/healthy, port: http }, initialDelaySeconds: 15 }
+          resources: {{- toYaml .Values.resources.alertmanager | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/alertmanager }
+            - { name: secret, mountPath: /etc/alertmanager/secret }
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: template, configMap: { name: alertmanager } }
+        - { name: config, emptyDir: { medium: Memory } }
+        - { name: data, emptyDir: {} }
+        - name: secret
+          secret:
+            secretName: {{ .Values.existingSecret }}
+            optional: true
+            items: [{ key: EMAIL_PASSWORD, path: EMAIL_PASSWORD }]
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+spec:
+  selector: {{- include "aiops.labels" (dict "name" "alertmanager" "root" .) | nindent 4 }}
+  ports: [{ name: http, port: 9093, targetPort: http }]

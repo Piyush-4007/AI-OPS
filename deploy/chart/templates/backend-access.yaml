@@ -1,0 +1,56 @@
+# What approved fixes may do, enforced by Kubernetes and not only by the backend's code.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backend
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backend
+rules:
+  - { apiGroups: [""], resources: [pods, pods/log, events], verbs: [get, list] }
+  - { apiGroups: [apps], resources: [deployments], resourceNames: [testapp], verbs: [get, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backend
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: backend }
+subjects: [{ kind: ServiceAccount, name: backend, namespace: {{ .Release.Namespace }} }]
+---
+# RBAC cannot limit which fields a patch changes, so this does: only the restart annotation
+# and one to three replicas.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ .Release.Namespace }}-backend-fixes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [apps], apiVersions: [v1], resources: [deployments], operations: [UPDATE] }
+  matchConditions:
+    - name: is-backend
+      expression: request.userInfo.username == "system:serviceaccount:{{ .Release.Namespace }}:backend"
+  validations:
+    - expression: object.spec.replicas >= 1 && object.spec.replicas <= 3
+      message: Only one to three replicas are allowed.
+    - expression: object.spec.template.spec == oldObject.spec.template.spec && object.spec.strategy == oldObject.spec.strategy
+      message: The pod template must not be changed.
+    - expression: >-
+        object.spec.template.metadata.?labels == oldObject.spec.template.metadata.?labels &&
+        object.spec.template.metadata.?annotations.orValue({}).all(k,
+          k == "kubectl.kubernetes.io/restartedAt" ||
+          oldObject.spec.template.metadata.?annotations[?k].orValue("") == object.spec.template.metadata.annotations[k])
+      message: Only the restart annotation may be changed.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ .Release.Namespace }}-backend-fixes
+spec:
+  policyName: {{ .Release.Namespace }}-backend-fixes
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Release.Namespace }} } }

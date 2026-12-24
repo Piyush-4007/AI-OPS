@@ -1,0 +1,100 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+
+env:
+  TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: aiops-dashboard/package-lock.json }
+      - name: Frontend lint
+        working-directory: aiops-dashboard
+        run: npm ci --no-audit --no-fund && npm run lint
+      - name: Helm chart
+        run: |
+          helm lint deploy/chart --strict -f deploy/chart/values-release.yaml
+          helm template aiops deploy/chart -n aiops -f deploy/chart/values-release.yaml > rendered.yaml
+      - name: Alert rules
+        run: |
+          docker run --rm -v "$PWD/deploy:/d:ro" -w /d/tests --entrypoint promtool prom/prometheus:v3.5.0 test rules rules_test.yaml
+          docker run --rm -v "$PWD/deploy/chart/files:/f:ro" --entrypoint amtool prom/alertmanager:v0.35.1 check-config /f/alertmanager.yml
+      - name: Scan for secrets and unsafe settings
+        run: |
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY" fs --scanners secret --exit-code 1 --skip-dirs node_modules /src
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY" config --severity HIGH,CRITICAL --exit-code 1 --ignorefile /src/.trivyignore.yaml /src/rendered.yaml
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        name: [dashboard, backend, testapp]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: |
+          # The tag is the hash of the folder, so unchanged components keep their tag and pods.
+          tag=$(git rev-parse "HEAD:aiops-${{ matrix.name }}" | cut -c1-12)
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aiops-${{ matrix.name }}:$tag" >> "$GITHUB_ENV"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t local aiops-${{ matrix.name }}
+      - name: Test
+        if: matrix.name != 'dashboard'
+        run: |
+          docker run --rm -u 0 -v "$PWD/aiops-${{ matrix.name }}:/src:ro" -w /src local \
+            sh -c "pip install -q pytest && python -m pytest -q -p no:cacheprovider"
+      - name: Scan
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 local
+      - name: Push
+        if: github.event_name == 'push'
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "$IMAGE already exists"
+          else
+            docker tag local "$IMAGE" && docker push "$IMAGE"
+          fi
+
+  release:
+    if: github.event_name == 'push'
+    needs: [checks, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Record the released images for Argo CD
+        run: |
+          file=deploy/chart/values-release.yaml
+          {
+            echo "# Written by CI after the images are tested and pushed. Argo CD deploys these tags."
+            echo "images:"
+            for name in dashboard backend testapp; do
+              echo "  $name: { repository: ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aiops-$name, tag: \"$(git rev-parse "HEAD:aiops-$name" | cut -c1-12)\" }"
+            done
+          } > "$file"
+          git diff --quiet "$file" && { echo "No image changed"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release $(git rev-parse --short HEAD)" "$file"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push
